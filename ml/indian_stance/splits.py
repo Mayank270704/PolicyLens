@@ -18,7 +18,9 @@ class LeakageError(ValueError):
     pass
 
 
-def components(df: pd.DataFrame, keys=GROUP_KEYS) -> pd.Series:
+def components(df: pd.DataFrame, keys=GROUP_KEYS, near_dup_threshold: float | None = None) -> pd.Series:
+    """Leakage components. With near_dup_threshold, texts whose normalised token sets have Jaccard >= threshold are
+    joined too, so near-identical comments can never be split across train, validation and test."""
     parent = list(range(len(df)))
 
     def find(i):
@@ -26,6 +28,15 @@ def components(df: pd.DataFrame, keys=GROUP_KEYS) -> pd.Series:
             parent[i] = parent[parent[i]]
             i = parent[i]
         return i
+
+    if near_dup_threshold is not None and "text" in df.columns:
+        toks = [token_set(norm_tweet(t)) for t in df.text.tolist()]
+        for i in range(len(toks)):
+            for j in range(i + 1, len(toks)):
+                if toks[i] and toks[j] and jaccard(toks[i], toks[j]) >= near_dup_threshold:
+                    a, b = find(i), find(j)
+                    if a != b:
+                        parent[a] = b
 
     for k in keys:
         if k not in df.columns:
@@ -59,9 +70,9 @@ def _stratified_pick(comp_labels: pd.Series, fraction: float, rng: np.random.Gen
 
 
 def assign_splits(df: pd.DataFrame, seed: int, test_fraction: float = 0.15, val_fraction: float = 0.15,
-                  use_locked_test: bool = True) -> pd.DataFrame:
+                  use_locked_test: bool = True, near_dup_threshold: float | None = None) -> pd.DataFrame:
     out = df.copy()
-    out["component"] = components(out)
+    out["component"] = components(out, near_dup_threshold=near_dup_threshold)
     locked = out.split.eq("locked_test") if (use_locked_test and "split" in out.columns) else pd.Series(False, index=out.index)
     mixed = out.groupby("component").apply(lambda g: locked[g.index].nunique() > 1, include_groups=False)
     if mixed.any():
@@ -100,6 +111,11 @@ def check_leakage(df: pd.DataFrame, split_col: str = "assigned_split", near_dup_
         report["near_duplicate_pairs_test_vs_rest"] = pairs
         if pairs:
             problems.append(f"{pairs} near-duplicate text pair(s) between test and train/val")
+        val_idx, train_idx = df.index[df[split_col] == "val"], df.index[df[split_col] == "train"]
+        vpairs = sum(1 for i in val_idx for j in train_idx if jaccard(toks[i], toks[j]) >= near_dup_threshold)
+        report["near_duplicate_pairs_val_vs_train"] = vpairs
+        if vpairs:
+            problems.append(f"{vpairs} near-duplicate text pair(s) between validation and train")
     if problems:
         raise LeakageError("split leakage: " + "; ".join(problems))
     return report

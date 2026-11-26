@@ -1,0 +1,57 @@
+{
+  "config_version": "indian_stance_baseline_v2",
+  "seed": 20261114,
+  "split": {
+    "test_fraction": 0.15,
+    "val_fraction": 0.15,
+    "use_locked_test_column": true,
+    "near_duplicate_jaccard": 0.8
+  },
+  "min_per_class_train": 5,
+  "recommended": {"min_per_class_train": 30, "min_per_class_test": 10},
+  "refit_on_train_plus_val": false,
+  "selection_metric": "validation macro-F1 (ties keep the earlier, simpler configuration)",
+  "calibration": {
+    "enabled": true,
+    "method": "sigmoid",
+    "min_per_class_train": 30,
+    "cv_folds": 3,
+    "why": "sigmoid (Platt) needs fewer examples than isotonic; applied only if every class has >= 30 training examples"
+  },
+  "review": {
+    "margin_quantile": 0.2,
+    "min_probability": 0.6,
+    "why": "uncalibrated: flag the least-certain 20% (decision margin threshold fixed on validation); calibrated: flag top probability < 0.6"
+  },
+  "models": [
+    {
+      "name": "tfidf_word_logreg",
+      "features": "word",
+      "word_ngram_range": [1, 2],
+      "classifier": {"type": "logreg"},
+      "grid": {"C": [0.3, 1.0, 3.0, 10.0], "min_df": [1, 2], "max_features": [null, 20000], "class_weight": [null, "balanced"]}
+    },
+    {
+      "name": "tfidf_char_logreg",
+      "features": "char",
+      "char_ngram_range": [2, 5],
+      "classifier": {"type": "logreg"},
+      "grid": {"C": [1.0, 3.0, 10.0], "min_df": [1, 2], "max_features": [null, 50000], "class_weight": [null, "balanced"]}
+    },
+    {
+      "name": "tfidf_word_linearsvc",
+      "features": "word",
+      "word_ngram_range": [1, 2],
+      "classifier": {"type": "linearsvc"},
+      "grid": {"C": [0.1, 0.3, 1.0, 3.0], "min_df": [1, 2], "max_features": [null, 20000], "class_weight": [null, "balanced"]}
+    },
+    {
+      "name": "tfidf_wordchar_linearsvc",
+      "features": "word_char",
+      "word_ngram_range": [1, 2],
+      "char_ngram_range": [2, 5],
+      "classifier": {"type": "linearsvc"},
+      "grid": {"C": [0.1, 0.3, 1.0, 3.0], "min_df": [1, 2], "max_features": [null, 50000], "class_weight": [null, "balanced"]}
+    }
+  ]
+}

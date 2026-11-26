@@ -1,9 +1,12 @@
 """Single-use held-out TEST evaluation of a trained run (after model selection is final).
 
-    python -m ml.indian_stance.evaluate --run-dir data/processed/indian/runs/<run_name> --data <same_labels.csv>
+    python -m ml.indian_stance.evaluate --run-dir models/stance/<run_name> --data <same_labels.csv> \
+        [--report reports/ML_TEST_EVALUATION_<run_name>.md]
+    (--model models/stance/<run_name>/model.joblib is accepted in place of --run-dir)
 
 Refuses if the data file differs from the one the run was trained on, or if the test split was
-already evaluated. Writes metrics and an error-analysis file (IDs and labels only; no text).
+already evaluated. Writes metrics and an error-analysis file (IDs and labels only; no text) into the run folder;
+--report additionally writes an aggregate-only Markdown summary (no IDs, no text) suitable for reports/.
 """
 from __future__ import annotations
 
@@ -27,8 +30,10 @@ class EvaluationRefused(RuntimeError):
 
 def metrics(y_true, y_pred) -> dict:
     labels = list(STANCE_LABELS)
+    y_true, y_pred = [str(v) for v in y_true], [str(v) for v in y_pred]
     p, r, f, sup = precision_recall_fscore_support(y_true, y_pred, labels=labels, zero_division=0)
-    return {"n": int(len(y_true)), "accuracy": round(float(accuracy_score(y_true, y_pred)), 4),
+    pairs = pd.Series([f"{t} -> {q}" for t, q in zip(y_true, y_pred) if t != q], dtype=object).value_counts()
+    return {"n": int(len(y_true)), "top_confusions_true_to_pred": {k: int(v) for k, v in pairs.head(5).items()}, "accuracy": round(float(accuracy_score(y_true, y_pred)), 4),
             "macro_f1": round(float(f1_score(y_true, y_pred, labels=labels, average="macro", zero_division=0)), 4),
             "weighted_f1": round(float(f1_score(y_true, y_pred, labels=labels, average="weighted", zero_division=0)), 4),
             "per_class": {lab: {"precision": round(float(p[i]), 4), "recall": round(float(r[i]), 4),
@@ -51,7 +56,7 @@ def run(run_dir: Path, data: Path, allow_multi_source=False, merge_justification
     splits = pd.read_csv(run_dir / "splits.csv", dtype=str, keep_default_na=False)
     test_ids = splits.item_id[splits.assigned_split == "test"].tolist()
     test = df.loc[test_ids]
-    pred = joblib.load(run_dir / "model.joblib").predict(test.text)
+    pred = joblib.load(run_dir / "model.joblib").predict(list(test.text))
     res = {"created_utc": utc_now(), "overall": metrics(test.stance, pred),
            "by_source": {s: metrics(test.stance[test.source == s], pred[(test.source == s).values])
                          for s in sorted(test.source.unique())}}
@@ -65,14 +70,23 @@ def run(run_dir: Path, data: Path, allow_multi_source=False, merge_justification
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--run-dir", required=True)
+    where = ap.add_mutually_exclusive_group(required=True)
+    where.add_argument("--run-dir")
+    where.add_argument("--model", help="path to a run's model.joblib (its folder is the run)")
     ap.add_argument("--data", required=True)
+    ap.add_argument("--report", help="also write an aggregate-only Markdown report here (no IDs, no text)")
     ap.add_argument("--allow-multi-source", action="store_true")
     ap.add_argument("--merge-justification", default="")
     a = ap.parse_args(argv)
+    run_dir = Path(a.run_dir) if a.run_dir else Path(a.model).parent
     try:
-        r = run(Path(a.run_dir), Path(a.data), a.allow_multi_source, a.merge_justification)
-    except (EvaluationRefused, LabelValidationError, FileNotFoundError) as e:
+        if not (run_dir / "run_manifest.json").is_file():
+            raise FileNotFoundError(f"{run_dir} is not a training run folder (no run_manifest.json)")
+        r = run(run_dir, Path(a.data), a.allow_multi_source, a.merge_justification)
+        if a.report:
+            from ml.indian_stance.report import write_report
+            write_report(run_dir, Path(a.report))
+    except (EvaluationRefused, LabelValidationError, FileNotFoundError, FileExistsError) as e:
         print(f"[REFUSED] {e}", file=sys.stderr)
         return 2
     print(r["overall"]["classification_report"])

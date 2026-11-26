@@ -1,0 +1,36 @@
+{
+  "config_version": "indian_stance_first_model_v1",
+  "description": "First working engine. Model A: TF-IDF word 1-2-grams + LogisticRegression. Model B: TF-IDF word 1-2-grams + LinearSVC. Balanced class weights, three C values each; selection on validation macro-F1; locked test evaluated once with ml.indian_stance.evaluate.",
+  "seed": 20261114,
+  "split": {
+    "test_fraction": 0.15,
+    "val_fraction": 0.15,
+    "use_locked_test_column": true,
+    "near_duplicate_jaccard": 0.8,
+    "group_near_duplicates": true
+  },
+  "exclude_annotation_phases": ["pilot_50"],
+  "require_label_manifest": true,
+  "min_per_class_train": 5,
+  "recommended": {"min_per_class_train": 30, "min_per_class_test": 10},
+  "refit_on_train_plus_val": false,
+  "selection_metric": "validation macro-F1 (ties keep the earlier configuration)",
+  "calibration": {"enabled": true, "method": "sigmoid", "min_per_class_train": 30, "cv_folds": 3},
+  "review": {"margin_quantile": 0.2, "min_probability": 0.6},
+  "models": [
+    {
+      "name": "model_a_tfidf_word_logreg",
+      "features": "word",
+      "word_ngram_range": [1, 2],
+      "classifier": {"type": "logreg"},
+      "grid": {"C": [0.3, 1.0, 3.0], "min_df": [1], "class_weight": ["balanced"]}
+    },
+    {
+      "name": "model_b_tfidf_word_linearsvc",
+      "features": "word",
+      "word_ngram_range": [1, 2],
+      "classifier": {"type": "linearsvc"},
+      "grid": {"C": [0.1, 0.3, 1.0], "min_df": [1], "class_weight": ["balanced"]}
+    }
+  ]
+}
