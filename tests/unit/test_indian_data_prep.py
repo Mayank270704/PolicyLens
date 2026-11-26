@@ -303,3 +303,142 @@ def test_full_identifier_review_requires_steward_text_for_every_item(source_root
     df = pd.read_csv(tmp_path / "m2" / "mygov_batch_v2_annotator_A_with_text.csv", dtype=str, keep_default_na=False)
     assert s["items"] == len(ids) and "WITHHELD_PENDING_STEWARD_REDACTION" not in s["text_status"]
     assert all("steward_reviewed" in a for a in df.redaction_applied) and "a@b.org" not in " ".join(df.display_text)
+
+
+# ---- pilot-only materialisation (MyGov pilot_50) -----------------------------
+
+def _pilot_setup(source_root, tmp_path, monkeypatch):
+    out = _mygov_batch(source_root, tmp_path)
+    monkeypatch.setattr(materialize_text, "is_gitignored", lambda p: True)
+    sheet = out / "mygov_batch_v2_annotator_A.csv"
+    df = pd.read_csv(sheet, dtype=str, keep_default_na=False)
+    pilot = df[df.legacy_annotation_batch == "pilot_50"].item_id.tolist()
+    main = df[df.legacy_annotation_batch == "main"].item_id.tolist()
+    paths = _records(tmp_path, rights_permission={"full_identifier_review_required": True})
+    steward = tmp_path / "steward.csv"
+    pd.DataFrame({"item_id": pilot, "redacted_text": [
+        f"Synthetic reviewed pilot text {i}; reach [NAME] at x@y.org" for i in range(len(pilot))]}).to_csv(steward, index=False)
+    return out, sheet, pilot, main, paths, steward
+
+
+def test_pilot_subset_requires_review_only_of_pilot_items(source_root, tmp_path, monkeypatch):
+    out, sheet, pilot, main, paths, steward = _pilot_setup(source_root, tmp_path, monkeypatch)
+    assert pilot and main                      # main items exist and are NOT reviewed
+    s = materialize_text.materialize(sheet, paths, tmp_path / "m", source_root, steward, subset="pilot_50")
+    assert s["items"] == len(pilot) and s["subset"] == "pilot_50" and s["sheet_items"] == len(pilot) + len(main)
+    assert s["steward_reviewed_items"] == len(pilot) and s["annotation_started"] is False
+    files = sorted(p.name for p in (tmp_path / "m").iterdir())
+    assert files == ["manifest.json", "mygov_batch_v2_annotator_A_pilot_50_with_text.csv"]
+    df = pd.read_csv(tmp_path / "m" / files[1], dtype=str, keep_default_na=False)
+    assert df.item_id.tolist() == pilot and set(df.legacy_annotation_batch) == {"pilot_50"}
+    joined = " ".join(df.display_text)
+    assert "x@y.org" not in joined and "[EMAIL]" in joined          # regex redaction still applied to steward text
+    assert "harmful" not in joined and "Ravi" not in joined           # no main-phase text leaks into the pilot
+    assert not any(df[c].str.strip().any() for c in ("stance", "exclusion_code", "rationale", "annotator_id"))
+    man = json.loads((tmp_path / "m" / "manifest.json").read_text(encoding="utf-8"))
+    assert man["summary"]["subset"] == "pilot_50" and man["do_not_share"] is True
+
+
+def test_pilot_subset_refuses_when_any_pilot_item_unreviewed(source_root, tmp_path, monkeypatch):
+    out, sheet, pilot, main, paths, _ = _pilot_setup(source_root, tmp_path, monkeypatch)
+    cases = [{"item_id": main, "redacted_text": ["Synthetic main text"] * len(main)},     # only non-pilot reviewed
+             {"item_id": pilot, "redacted_text": [" "] * len(pilot)}]                   # blank counts as unreviewed
+    for i, rows in enumerate(cases):
+        st = tmp_path / f"st{i}.csv"
+        pd.DataFrame(rows).to_csv(st, index=False)
+        with pytest.raises(materialize_text.ClearanceError, match=f"0/{len(pilot)} selected items"):
+            materialize_text.materialize(sheet, paths, tmp_path / "m", source_root, st, subset="pilot_50")
+    with pytest.raises(materialize_text.ClearanceError, match="selected items"):
+        materialize_text.materialize(sheet, paths, tmp_path / "m", source_root, None, subset="pilot_50")
+    assert not (tmp_path / "m").exists()
+
+
+def test_pilot_steward_rows_for_main_items_are_ignored_not_written(source_root, tmp_path, monkeypatch):
+    out, sheet, pilot, main, paths, _ = _pilot_setup(source_root, tmp_path, monkeypatch)
+    st = tmp_path / "both.csv"
+    pd.DataFrame({"item_id": pilot + main[:1],
+                  "redacted_text": ["Synthetic pilot text"] * len(pilot) + ["SECRET MAIN TEXT"]}).to_csv(st, index=False)
+    s = materialize_text.materialize(sheet, paths, tmp_path / "m", source_root, st, subset="pilot_50")
+    body = (tmp_path / "m" / "mygov_batch_v2_annotator_A_pilot_50_with_text.csv").read_text(encoding="utf-8")
+    assert "SECRET MAIN TEXT" not in body and s["steward_reviewed_items"] == len(pilot)
+
+
+def test_unknown_subset_is_refused(source_root, tmp_path, monkeypatch):
+    out, sheet, pilot, main, paths, steward = _pilot_setup(source_root, tmp_path, monkeypatch)
+    with pytest.raises(materialize_text.ClearanceError, match="not found"):
+        materialize_text.materialize(sheet, paths, tmp_path / "m", source_root, steward, subset="pilot_200")
+
+
+def test_pilot_still_needs_both_real_records(source_root, tmp_path, monkeypatch):
+    out, sheet, pilot, main, paths, steward = _pilot_setup(source_root, tmp_path, monkeypatch)
+    rights, ethics = paths
+    with pytest.raises(materialize_text.ClearanceError, match="ethics"):
+        materialize_text.materialize(sheet, [rights], tmp_path / "m", source_root, steward, subset="pilot_50")
+    with pytest.raises(materialize_text.ClearanceError, match="decision_date"):   # repo MyGov record: date NOT_SUPPLIED
+        materialize_text.materialize(sheet, [RECORD, ethics], tmp_path / "m", source_root, steward, subset="pilot_50")
+    with pytest.raises(materialize_text.ClearanceError):
+        materialize_text.materialize(sheet, [TEMPLATE, TEMPLATE], tmp_path / "m", source_root, steward, subset="pilot_50")
+    rc = materialize_text.main(["--sheet", str(sheet), "--clearance", str(RECORD), "--clearance", str(ethics),
+                                "--out-dir", str(tmp_path / "m"), "--subset", "pilot_50",
+                                "--steward-redactions", str(steward), "--source-root", str(source_root)])
+    assert rc == 2 and not (tmp_path / "m").exists()
+
+
+@pytest.mark.parametrize("bad,match", [
+    ("label_column", "unexpected columns"),     # labels must never travel via the steward file
+    ("duplicate", "repeats item_id"),
+    ("unknown", "not in the sheet"),
+    ("signoff", "named sign-off"),
+    ("nocol", "must have columns"),
+])
+def test_steward_file_safeguards(source_root, tmp_path, monkeypatch, bad, match):
+    out, sheet, pilot, main, paths, _ = _pilot_setup(source_root, tmp_path, monkeypatch)
+    n = len(pilot)
+    rows = {"item_id": list(pilot), "redacted_text": ["Synthetic reviewed text"] * n}
+    if bad == "label_column":
+        rows["stance"] = ["Support"] * n
+    elif bad == "duplicate":
+        rows = {"item_id": pilot * 2, "redacted_text": ["t"] * (2 * n)}
+    elif bad == "unknown":
+        rows = {"item_id": pilot + ["MYG2-9999"], "redacted_text": ["t"] * (n + 1)}
+    elif bad == "signoff":
+        rows["redacted_text"] = ["Good idea. Regards, Ravi"] * n
+    elif bad == "nocol":
+        rows = {"item_id": pilot, "text": ["t"] * n}
+    st = tmp_path / "bad.csv"
+    pd.DataFrame(rows).to_csv(st, index=False)
+    with pytest.raises(materialize_text.ClearanceError, match=match):
+        materialize_text.materialize(sheet, paths, tmp_path / "m", source_root, st, subset="pilot_50")
+    assert not (tmp_path / "m").exists()
+
+
+def test_placeholder_name_token_is_accepted_in_steward_text(source_root, tmp_path, monkeypatch):
+    out, sheet, pilot, main, paths, _ = _pilot_setup(source_root, tmp_path, monkeypatch)
+    st = tmp_path / "ok.csv"
+    pd.DataFrame({"item_id": pilot, "redacted_text": ["Good idea. Regards, [NAME]"] * len(pilot)}).to_csv(st, index=False)
+    s = materialize_text.materialize(sheet, paths, tmp_path / "m", source_root, st, subset="pilot_50")
+    assert s["items"] == len(pilot)
+
+
+def test_pre_labelled_sheet_is_refused(source_root, tmp_path, monkeypatch):
+    out, sheet, pilot, main, paths, steward = _pilot_setup(source_root, tmp_path, monkeypatch)
+    df = pd.read_csv(sheet, dtype=str, keep_default_na=False)
+    df.loc[df.legacy_annotation_batch == "main", "stance"] = "Oppose"   # even a label outside the pilot
+    labelled = tmp_path / "mygov_batch_v2_annotator_B.csv"
+    df.to_csv(labelled, index=False)
+    with pytest.raises(materialize_text.ClearanceError, match="already carries labels"):
+        materialize_text.materialize(labelled, paths, tmp_path / "m", source_root, steward, subset="pilot_50")
+
+
+def test_annotator_sheets_are_materialised_independently(source_root, tmp_path, monkeypatch):
+    out, sheet_a, pilot, main, paths, steward = _pilot_setup(source_root, tmp_path, monkeypatch)
+    sheet_b = out / "mygov_batch_v2_annotator_B.csv"
+    before = {p.name: p.read_bytes() for p in out.iterdir()}
+    sa = materialize_text.materialize(sheet_a, paths, tmp_path / "pilot_A", source_root, steward, subset="pilot_50")
+    with pytest.raises(FileExistsError):    # B can never be written into A's folder
+        materialize_text.materialize(sheet_b, paths, tmp_path / "pilot_A", source_root, steward, subset="pilot_50")
+    sb = materialize_text.materialize(sheet_b, paths, tmp_path / "pilot_B", source_root, steward, subset="pilot_50")
+    assert (sa["annotator_sheet"], sb["annotator_sheet"]) == ("A", "B")
+    assert [p.name for p in (tmp_path / "pilot_A").glob("*.csv")] == ["mygov_batch_v2_annotator_A_pilot_50_with_text.csv"]
+    assert [p.name for p in (tmp_path / "pilot_B").glob("*.csv")] == ["mygov_batch_v2_annotator_B_pilot_50_with_text.csv"]
+    assert {p.name: p.read_bytes() for p in out.iterdir()} == before   # source batch sheets untouched
