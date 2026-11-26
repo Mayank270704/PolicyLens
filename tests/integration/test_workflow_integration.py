@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from scripts.annotation import finalize, schema, setup, validate
+from scripts.annotation import finalize, progress, schema, setup, state, validate
 from tests.unit.test_validate import make_row
 
 
@@ -166,15 +166,91 @@ def test_finalize_accounts_for_the_full_original_sample(tmp_path):
 
 
 # ---- end-to-end wiring: validate -> progress -> finalize -----------------
+#
+# This section used to read data/annotations/new_experiment/annotation_batch_001.csv. That file is gitignored
+# (it holds real comment text), so the test failed in every clean checkout. It now generates a SYNTHETIC batch
+# of the protocol's size in tmp_path and runs the same checks through the same code. To check the real local
+# batch, run:  python scripts/annotation/validate.py   (it reads that file and its backup by default).
 
-def test_full_pipeline_on_the_real_generated_batch_is_internally_consistent():
-    """Sanity-check the actual annotation_batch_001.csv shipped in this
-    repo (still blank at this point in the project): schema valid,
-    deterministic row count of 250, and immutability check passes against
-    its own backup."""
-    fieldnames, rows = schema.read_rows_with_fieldnames(schema.MAIN_BATCH_PATH)
-    assert len(rows) == 250
-    backup_rows = schema.read_rows(schema.MAIN_BATCH_BACKUP_PATH)
-    issues = validate.validate_batch(rows, fieldnames=fieldnames, backup_rows=backup_rows)
-    errors = [i for i in issues if i.severity == "ERROR"]
+BATCH_SIZE = 250  # the sample size fixed by the protocol; finalize must account for every item
+SOURCE_DATASETS = ("consultation_compilation_2017_18", "get_involved_questionnaire_2017_18",
+                   "individual_comments_2016_18")
+
+
+def _generated_blank_batch(tmp_path, n=BATCH_SIZE):
+    """Deterministic synthetic stand-in for a freshly generated batch: PL- ids, blank label columns, all three
+    source datasets, every length tertile. The backup is made by the workflow's own state.ensure_backup."""
+    rows = []
+    for i in range(1, n + 1):
+        words = (3, 15, 30)[i % 3]                                      # short / medium / long tertiles
+        rows.append(make_row(comment_id=f"{schema.COMMENT_ID_PREFIX}{i:06d}",
+                             comment_text=f"Synthetic comment {i:03d} " + "word " * (words - 3),
+                             source_unique_id=str(1000 + i), source_dataset=SOURCE_DATASETS[(i // 3) % 3],
+                             language="French" if i % 5 == 0 else "English", word_count=str(words)))
+    batch_path = tmp_path / "annotation_batch.csv"
+    backup_path = tmp_path / "annotation_batch.original_backup.csv"
+    _write(batch_path, rows)
+    assert state.ensure_backup(batch_path, backup_path) is True
+    return batch_path, backup_path
+
+
+def _annotate_every_row(rows):
+    """Synthetic labels for synthetic rows: all four stances plus an exclusion, with the notes the validator
+    requires (Unclear) and recommends (Oppose). Only label columns change."""
+    cycle = [("Support", "", "3", ""), ("Oppose", "", "2", "synthetic note"), ("Neutral", "", "3", ""),
+             ("Unclear", "", "1", "synthetic note"), ("", "OFF_TOPIC", "", "")]
+    return [{**r, "annotator_label": lab, "exclusion_code": exc, "annotation_confidence": conf,
+             "annotation_notes": notes}
+            for r, (lab, exc, conf, notes) in zip(rows, cycle * (len(rows) // len(cycle) + 1))]
+
+
+def test_full_pipeline_on_a_generated_250_item_batch_is_internally_consistent(tmp_path):
+    """The checks this test always made, now on a generated batch rather than a local-only file: schema valid,
+    a row count of 250, and the immutability check passing against the batch's own backup. Then the rest of the
+    wiring on the completed batch: progress reports it complete and finalize accounts for every item."""
+    batch_path, backup_path = _generated_blank_batch(tmp_path)
+
+    # freshly generated (blank) batch
+    fieldnames, rows = schema.read_rows_with_fieldnames(batch_path)
+    assert fieldnames == schema.REQUIRED_COLUMNS
+    assert len(rows) == BATCH_SIZE
+    backup_rows = schema.read_rows(backup_path)
+    errors = [i for i in validate.validate_batch(rows, fieldnames=fieldnames, backup_rows=backup_rows)
+              if i.severity == "ERROR"]
     assert errors == []
+    blank = progress.build_report(rows)
+    assert (blank["total_comments"], blank["pending_comments"], blank["completion_percentage"]) == (BATCH_SIZE, BATCH_SIZE, 0.0)
+    assert blank["n_strata"] == 9                                        # 3 source datasets x 3 length tertiles
+
+    # annotation changes only label columns: still valid against the backup, and now complete
+    schema.write_rows_atomic(batch_path, _annotate_every_row(rows), fieldnames)
+    fieldnames, done = schema.read_rows_with_fieldnames(batch_path)
+    errors = [i for i in validate.validate_batch(done, fieldnames=fieldnames, backup_rows=backup_rows,
+                                                 require_complete=True) if i.severity == "ERROR"]
+    assert errors == []
+    full = progress.build_report(done)
+    assert (full["pending_comments"], full["completion_percentage"]) == (0, 100.0)
+
+    # finalize accounts for the whole sample
+    plan_path = tmp_path / "plan.json"
+    plan_path.write_text(json.dumps({"repeat_subset_comment_ids": []}), encoding="utf-8")
+    report = finalize.run_finalize(
+        batch_path=batch_path, backup_path=backup_path, plan_path=plan_path,
+        repeat_batch_path=tmp_path / "no_repeat_pass.csv",
+        output_csv_path=tmp_path / "finalized" / "final.csv", report_path=tmp_path / "finalized" / "report.json",
+    )
+    assert report["row_count"] == BATCH_SIZE == report["labeled_count"] + report["excluded_count"]
+    assert report["stance_distribution"] == {"Neutral": 50, "Oppose": 50, "Support": 50, "Unclear": 50}
+    assert report["exclusion_distribution"] == {"OFF_TOPIC": 50}
+    assert report["validation"]["errors"] == 0
+
+
+def test_immutability_check_catches_one_edited_comment_in_a_generated_batch(tmp_path):
+    """Negative control for the test above: at full batch size, the backup comparison flags exactly the one
+    comment whose text was edited, so a clean result there is not vacuous."""
+    batch_path, backup_path = _generated_blank_batch(tmp_path)
+    fieldnames, rows = schema.read_rows_with_fieldnames(batch_path)
+    rows[-1]["comment_text"] += " (edited)"
+    errors = [(i.code, i.comment_id) for i in validate.validate_batch(
+        rows, fieldnames=fieldnames, backup_rows=schema.read_rows(backup_path)) if i.severity == "ERROR"]
+    assert errors == [("IMMUTABLE_FIELD_CHANGED", rows[-1]["comment_id"])]
