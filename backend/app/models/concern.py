@@ -26,6 +26,11 @@ class ConcernGroup(Base, TimestampMixin):
     hyperparameters: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
     size: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     is_noise: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # Comments set aside before clustering because their similarity to the policy text is
+    # below a threshold (ml/pipeline/analyze_policy.py). Like noise, not a topical cluster.
+    # (The migration adds a server default so existing rows get false; not repeated here so the
+    # DDL stays identical on SQLite and PostgreSQL -- see tests/unit/test_database_compatibility.py.)
+    is_off_topic: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
     memberships: Mapped[list["GroupMembership"]] = relationship(
         back_populates="group", cascade="all, delete-orphan"

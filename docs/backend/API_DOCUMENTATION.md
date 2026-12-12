@@ -94,8 +94,8 @@ latest clustering run per policy is shown. Comment text is the PII-redacted form
 
 | Method & path | Purpose |
 |---|---|
-| `GET /policies/{policy_id}/review/overview` | Stance breakdown (human vs provisional counts, `human_labels_ready`), sentiment breakdown, cluster counts. |
-| `GET /policies/{policy_id}/review/clusters` | Latest clustering run: per cluster size, keywords (class-based TF-IDF), latest extractive summary with evidence IDs, representative comments, stance and sentiment mix. |
+| `GET /policies/{policy_id}/review/overview` | Stance breakdown (human vs provisional counts, `human_labels_ready`), sentiment breakdown, cluster counts (`count` excludes the off-topic and noise groups; `off_topic_comment_count`, `noise_comment_count`). |
+| `GET /policies/{policy_id}/review/clusters` | Latest clustering run: per cluster size, keywords (class-based TF-IDF), latest extractive summary with evidence IDs, representative comments, stance and sentiment mix. Order: topical clusters, then the off-topic group (`is_off_topic`), then noise. |
 | `GET /policies/{policy_id}/review/terms` | Word-cloud term counts (each comment counts a term once). Accepts the filters below plus `top_n` (1-500). |
 | `GET /policies/{policy_id}/review/comments` | Paginated search. Filters: `q` (every word must appear, case-insensitive), `stance` (`Support`/`Oppose`/`Neutral`/`Unclear`/`excluded`/`pending`), `sentiment` (`Positive`/`Negative`/`Neutral`/`pending`), `group_id`, `provisional` (`true` model-only, `false` human-only). |
 | `GET /review/comments/{comment_id}` | Drill-down: text, source metadata, resolved stance, full stance and sentiment history, cluster and its summary. |

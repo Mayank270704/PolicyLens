@@ -254,7 +254,7 @@ def test_overview_marks_model_stance_provisional(client, analysed):
     assert "PROVISIONAL" in st["note"]
     assert body["sentiment"]["labels"] == ["Positive", "Neutral", "Negative"]
     assert body["sentiment"]["distribution"] == {"Positive": 2, "Neutral": 1, "Negative": 3}
-    assert body["clusters"] == {"available": True, "count": 2, "noise_comment_count": 0,
+    assert body["clusters"] == {"available": True, "count": 2, "noise_comment_count": 0, "off_topic_comment_count": 0,
                                 "clustering_model_version_id": body["clusters"]["clustering_model_version_id"]}
 
 
@@ -474,3 +474,204 @@ def test_mygov_rows_import_through_bulk_importer(db_session, tmp_path):
     p = _policy(db_session, src.title)
     report = import_comments_csv(db_session, p.id, src.rows, src.source_label)
     assert report.created_count == 3 and report.error_count == 0
+
+
+# ---- off-topic group --------------------------------------------------------------
+
+POLICY_TEXT = [
+    "Parking on the high street will be removed to make room for the scheme.\n"
+    "Protected bike lanes will be built so that children can cycle to school."
+]
+OFFTOPIC_TEXTS = [
+    "Removing parking will hurt local shops on the high street.",
+    "Parking loss would be devastating for my café business.",
+    "Where will delivery vans parking go during the day?",
+    "Protected bike lanes would make cycling to school safe.",
+    "Bike lanes are great and safe for children cycling.",
+    "Please paint the bike lanes green so drivers see them.",
+    "The cricket team should get a new stadium.",
+    "Cricket tickets are far too expensive this season.",
+    "क्रिकेट का नया स्टेडियम बनना चाहिए",  # Devanagari: exempt, policy text is Latin script
+]
+
+
+class TopicEmbedder:
+    """One axis per topic: parking, bike/cycle, cricket, anything else."""
+    model_name = "topic-embedder"
+    dimension = 4
+
+    def embed(self, texts):
+        out = []
+        for t in texts:
+            low = t.lower()
+            v = np.array([("parking" in low) * 1.0, ("bike" in low or "cycl" in low) * 1.0,
+                          ("cricket" in low or "क्रिकेट" in t) * 1.0, 0.0])
+            if not v.any():
+                v[3] = 1.0
+            out.append((v / np.linalg.norm(v)).tolist())
+        return out
+
+
+def _offtopic_run(db, threshold=0.5):
+    p = _policy(db, "Offtopic policy")
+    cs = _comments(db, p.id, OFFTOPIC_TEXTS)
+    report = ap.StepReport(p.id)
+    ap.run_clusters(db, p.id, TopicEmbedder(), AdaptiveConcernGrouper(k=2), report,
+                    policy_text=POLICY_TEXT, offtopic_threshold=threshold)
+    return p, cs, report
+
+
+def test_offtopic_comments_are_grouped_separately(db_session):
+    db = db_session
+    p, cs, report = _offtopic_run(db)
+    groups = db.query(ConcernGroup).filter_by(policy_document_id=p.id).all()
+    off = [g for g in groups if g.is_off_topic]
+    assert len(off) == 1 and off[0].size == 2 and off[0].method == "policy_relevance" and not off[0].is_noise
+    members = {m.comment_id for m in db.query(GroupMembership).filter_by(group_id=off[0].id)}
+    assert members == {cs[6].id, cs[7].id}
+    # the Devanagari comment is never flagged on similarity: it is clustered with the rest
+    clustered = {m.comment_id for g in groups if not g.is_off_topic for m in db.query(GroupMembership).filter_by(group_id=g.id)}
+    assert cs[8].id in clustered and not (members & clustered)
+    assert not db.query(Summary).filter_by(group_id=off[0].id).count()
+    cfg = db.get(ModelVersion, off[0].model_version_id).config["offtopic"]
+    assert cfg["threshold"] == 0.5 and cfg["n_offtopic"] == 2 and cfg["n_exempt_other_script"] == 1
+    assert cfg["policy_chunks"] == 2 and cfg["calibrated"] is False
+    assert any("2 off-topic" in line for line in report.messages)
+
+
+def test_offtopic_disabled_without_policy_text_or_threshold(db_session):
+    db = db_session
+    p, _, _ = _offtopic_run(db, threshold=0)
+    assert not db.query(ConcernGroup).filter_by(policy_document_id=p.id, is_off_topic=True).count()
+    p2 = _policy(db, "No text")
+    _comments(db, p2.id, OFFTOPIC_TEXTS)
+    report = ap.StepReport(p2.id)
+    ap.run_clusters(db, p2.id, TopicEmbedder(), AdaptiveConcernGrouper(k=2), report, policy_text=[], offtopic_threshold=0.5)
+    assert not db.query(ConcernGroup).filter_by(policy_document_id=p2.id, is_off_topic=True).count()
+    assert any("no policy text" in line for line in report.messages)
+
+
+def test_review_api_reports_offtopic_separately(client, db_session):
+    p, cs, _ = _offtopic_run(db_session)
+    ov = client.get(f"/policies/{p.id}/review/overview").json()["clusters"]
+    assert ov["off_topic_comment_count"] == 2 and ov["count"] == 2
+    clusters = client.get(f"/policies/{p.id}/review/clusters").json()["clusters"]
+    i = next(i for i, c in enumerate(clusters) if c["is_off_topic"])
+    off = clusters[i]
+    assert off["label"].startswith("Off-topic") and "cricket" in off["keywords"]
+    # order: topical clusters, then off-topic, then noise
+    assert all(not c["is_off_topic"] and not c["is_noise"] for c in clusters[:i])
+    assert all(c["is_noise"] for c in clusters[i + 1:])
+    d = client.get(f"/review/comments/{cs[6].id}").json()
+    assert d["group"]["is_off_topic"] is True
+    rows = client.get(f"/policies/{p.id}/review/comments", params={"group_id": off["id"]}).json()
+    assert rows["total"] == 2
+
+
+def test_offtopic_threshold_resolution(monkeypatch):
+    monkeypatch.delenv("POLICYLENS_OFFTOPIC_THRESHOLD", raising=False)
+    multi = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
+    assert ap.offtopic_threshold_for(multi) == 0.20
+    assert ap.offtopic_threshold_for("sentence-transformers/all-MiniLM-L6-v2") is None
+    assert ap.offtopic_threshold_for(multi, 0.3) == 0.3 and ap.offtopic_threshold_for(multi, 0) is None
+    monkeypatch.setenv("POLICYLENS_OFFTOPIC_THRESHOLD", "0.4")
+    assert ap.offtopic_threshold_for("anything") == 0.4
+    monkeypatch.setenv("POLICYLENS_OFFTOPIC_THRESHOLD", "0")
+    assert ap.offtopic_threshold_for(multi) is None
+
+
+def test_dominant_script_and_policy_chunks():
+    assert ap.dominant_script("Open data licence") == "latin"
+    assert ap.dominant_script("खुला डेटा लाइसेंस") == "devanagari"
+    assert ap.dominant_script("data डेटा") == "mixed"
+    assert ap.dominant_script("123 !!") == "none"
+    assert ap.policy_chunks(["short\n" + "x" * 50 + "\n   " + "y  y " * 12]) == ["x" * 50, " ".join(["y y"] * 12)]
+
+
+def test_uploaded_policy_text_feeds_offtopic(db_session):
+    from backend.app.documents.ingestion import ingest_policy_document
+
+    db = db_session
+    p = _policy(db, "With document")
+    ingest_policy_document(db, p.id, "policy.txt", "\n".join(POLICY_TEXT).encode("utf-8"))
+    texts = ap.policy_texts(db, p.id)
+    assert texts and len(ap.policy_chunks(texts)) == 2
+    assert ap.policy_texts(db, _policy(db, "None").id) == []
+
+
+# ---- zero-shot stance (no model download: decision rule and target only) ----------
+
+def test_zero_shot_decide_softmax_and_unclear():
+    from ml.pipeline.stance import zero_shot_decide
+
+    label, probs = zero_shot_decide([3.0, 0.0, 0.0], ["Support", "Oppose", "Neutral"])
+    assert label == "Support" and abs(sum(probs.values()) - 1) < 1e-9 and probs["Support"] > 0.8
+    label, probs = zero_shot_decide([1.0, 1.0, 0.9], ["Support", "Oppose", "Neutral"])
+    assert label == "Unclear" and max(probs.values()) < 0.5
+    assert zero_shot_decide([1.0, 1.0, 0.9], ["Support", "Oppose", "Neutral"], threshold=0.3)[0] in {"Support", "Oppose"}
+
+
+def test_stance_target_and_loader_choice(monkeypatch):
+    from ml.pipeline import stance
+
+    assert stance.stance_target_from_title("Northvale Draft Active Travel Plan (synthetic demo)") == \
+        "the Northvale Draft Active Travel Plan"
+    assert stance.stance_target_from_title("The Act") == "The Act"
+    assert set(stance.ZEROSHOT_HYPOTHESES) == {"Support", "Oppose", "Neutral"}
+    assert all("{target}" in h for h in stance.ZEROSHOT_HYPOTHESES.values())
+    assert stance.DEFAULT_STANCE_MODEL == "tfidf"  # zero-shot tied, did not beat, the majority baseline
+    with pytest.raises(ValueError):
+        stance.load_stance_classifier("bert")
+    monkeypatch.setenv("POLICYLENS_ZEROSHOT_MODEL", "no/such-model-in-cache")
+    with pytest.raises(stance.StanceModelUnavailable):
+        stance.load_stance_classifier("zeroshot", target="the plan")
+
+
+def test_run_stance_passes_target_to_classifier(db_session):
+    seen = []
+
+    class Recording(StubStance):
+        def predict_batch(self, items):
+            seen.extend(ctx for _, ctx, _ in items)
+            return super().predict_batch(items)
+
+    db = db_session
+    p = _policy(db)
+    _comments(db, p.id)
+    ap.run_stance(db, p.id, Recording(), ap.StepReport(p.id), model_name="rec", version_string="v1", config={},
+                  source_data_hash=None, note="PROVISIONAL", target="the plan")
+    assert seen and set(seen) == {"the plan"}
+
+
+# ---- pilot evaluation table ---------------------------------------------------------
+
+def test_pilot_table_and_majority_rule():
+    from ml.pipeline.evaluate_stance_pilot import beats_majority, pilot_table
+
+    a = ["Support", "Support", "Support", "Neutral", "Unclear", "Oppose"]
+    b = ["Support", "Support", "Neutral", "Neutral", "Unclear", "Support"]
+    always_support = ["Support"] * 6
+    t = pilot_table(a, b, always_support)
+    assert t["agreed"]["n"] == 4 and t["agreed"]["majority_label"] == "Support"
+    assert t["agreed"]["model_acc"] == t["agreed"]["majority_acc"] == 0.5
+    assert not beats_majority(t)  # a tie does not beat the baseline
+    perfect = pilot_table(a, b, a)
+    assert perfect["model_vs_A"]["acc"] == 1.0 and perfect["agreed"]["kappa"] == 1.0 and beats_majority(perfect)
+    assert abs(t["A_vs_B"]["acc"] - 4 / 6) < 1e-9
+    assert sum(map(sum, t["agreed"]["confusion"])) == 4
+
+
+def test_mygov_consultation_text_extraction(tmp_path):
+    from ml.pipeline.sources import extract_mygov_consultation_text, find_mygov_consultation_text
+
+    html = ("<html><body><div class='node-details'><div class='field-name-body'>"
+            "<p>The draft licence lets anyone use government data.</p><p>Comments are invited.</p></div></div>"
+            "<div class='detail_comment'><div class='field-name-body'><p>a comment</p></div></div></body></html>")
+    assert extract_mygov_consultation_text(html.encode("utf-8")) == \
+        "The draft licence lets anyone use government data.\nComments are invited."
+    assert extract_mygov_consultation_text(b"<html><div class='detail_comment'><p>x</p></div></html>") is None
+    folder = tmp_path / "mygov_consultations"
+    folder.mkdir()
+    (folder / "Public consultation on Government Open Data Use License - India _ MyGov.in.html").write_bytes(html.encode())
+    assert find_mygov_consultation_text(tmp_path).startswith("The draft licence")
+    assert find_mygov_consultation_text(tmp_path / "missing") is None

@@ -51,6 +51,9 @@ class PolicySource:
     source_url: str | None = None
     source_label: str = ""
     stats: dict = field(default_factory=dict)
+    # Policy text to compare comments against (off-topic detection); stored as the policy document.
+    policy_text: str | None = None
+    policy_text_filename: str | None = None
 
 
 def _truthy(v) -> bool:
@@ -68,6 +71,37 @@ def load_csv_source(path: Path, title: str, description: str | None = None, juri
         rows = list(csv.DictReader(f))
     return PolicySource(title=title, rows=rows, description=description, jurisdiction=jurisdiction,
                         source_label=Path(path).name)
+
+
+MYGOV_CONSULTATION_DIR = "mygov_consultations"
+MYGOV_CONSULTATION_GLOB = "Public consultation on Government Open Data Use License*.html"
+
+
+def extract_mygov_consultation_text(html_bytes: bytes) -> str | None:
+    """The consultation description MyGov published above the comments (the
+    government's own text, not a comment). Parsed from bytes so BeautifulSoup
+    detects the encoding. Returns paragraphs joined by newlines, or None."""
+    from bs4 import BeautifulSoup
+
+    soup = BeautifulSoup(html_bytes, "html.parser")
+    body = soup.select_one("div.node-details div.field-name-body")
+    if body is None or body.find_parent(class_="detail_comment") is not None:
+        return None
+    blocks = [" ".join(el.get_text(" ").split()) for el in body.find_all(["p", "li", "h2", "h3", "h4"])]
+    blocks = [b for b in blocks if b] or [" ".join(body.get_text(" ").split())]
+    text = "\n".join(blocks).strip()
+    return text or None
+
+
+def find_mygov_consultation_text(root: Path) -> str | None:
+    folder = Path(root) / MYGOV_CONSULTATION_DIR
+    if not folder.is_dir():
+        return None
+    for page in sorted(folder.glob(MYGOV_CONSULTATION_GLOB), key=lambda q: (len(q.name), q.name)):
+        text = extract_mygov_consultation_text(page.read_bytes())
+        if text:
+            return text
+    return None
 
 
 def load_mygov_source(source_root: Path | None = None) -> PolicySource:
@@ -105,9 +139,13 @@ def load_mygov_source(source_root: Path | None = None) -> PolicySource:
                 # The file has no language field; record the detected script rather than guess a language.
                 "language": f"script:{script}"[:20],
             })
+    policy_text = find_mygov_consultation_text(root)
     return PolicySource(
         title=MYGOV_TITLE, rows=rows, description=MYGOV_DESCRIPTION, jurisdiction="India", source_url=archive_url,
         source_label=f"{MYGOV_SOURCE_DATASET}:{clean.name}",
         stats={"loaded": len(rows), "excluded_signoff_or_mention": len(excluded), "redacted": redacted,
-               "skipped_blank": skipped_blank, "scripts": script_counts},
+               "skipped_blank": skipped_blank, "scripts": script_counts,
+               "policy_text_chars": len(policy_text or "")},
+        # The draft licence itself was not archived; the consultation description is the closest policy text.
+        policy_text=policy_text, policy_text_filename="mygov_godl_consultation_description.txt",
     )
