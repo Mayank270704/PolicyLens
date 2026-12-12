@@ -95,10 +95,11 @@ Useful options:
   `MoritzLaurer/mDeBERTa-v3-base-xnli-multilingual-nli-2mil7`, with no stance training data. It scores three fixed
   hypotheses ("The writer is in favour of / is against / neither supports nor opposes {policy}") and returns
   Unclear when no hypothesis reaches probability 0.5. The policy name comes from the title (override with
-  `--stance-target`); the first run downloads about 560 MB. It is not the default:
-  `python -m ml.pipeline.evaluate_stance_pilot` compares both models with the two MyGov pilot annotators, and on
-  the 36 items they agree on, zero-shot only tied the always-Support baseline (accuracy 0.583 each; TF-IDF 0.417).
-  It agrees with the annotators more than TF-IDF does (Cohen's kappa 0.25 against each, vs 0.06 and 0.16).
+  `--stance-target`); the first run downloads about 560 MB. It is the default for `--mygov` only:
+  `python -m ml.pipeline.evaluate_stance_pilot` compares both models with the two MyGov pilot annotators. Zero-shot
+  agrees with them more than TF-IDF does (Cohen's kappa 0.25 against each, vs 0.06 and 0.16) and, being
+  multilingual, gives the Hindi (Devanagari) comments a label where TF-IDF marks them all Unclear. But on the 36
+  items the annotators agree on, its accuracy only ties the always-Support baseline (0.583 each; TF-IDF 0.417).
   Either way, stance stays provisional.
 - **Sentiment is tone, not stance.** It uses the pretrained `cardiffnlp/twitter-roberta-base-sentiment-latest`
   model (Positive / Neutral / Negative). It was trained on English tweets, so long, formal or Hindi/Hinglish
@@ -133,8 +134,9 @@ Government Open Data Use License – India. It reads `processed/mygov_comments_c
   policy document, for the off-topic check. The draft licence itself was not archived.
 
 Keep it local: publish aggregate figures only, and do not share comment text, screenshots of comment views, or the
-database. With `--mygov` the demo uses `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` embeddings unless
-`POLICYLENS_EMBEDDING_MODEL` is set: it groups the Hindi (Devanagari) comments by topic instead of putting them all in
+database. With `--mygov` the demo uses zero-shot stance (unless `POLICYLENS_STANCE_MODEL` is set; `--offline` skips
+stance if that model is not cached) and `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` embeddings
+unless `POLICYLENS_EMBEDDING_MODEL` is set: it groups the Hindi (Devanagari) comments by topic instead of putting them all in
 one cluster of their own.
 
 To run the pieces separately against your own database:

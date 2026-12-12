@@ -619,7 +619,7 @@ def test_stance_target_and_loader_choice(monkeypatch):
     assert stance.stance_target_from_title("The Act") == "The Act"
     assert set(stance.ZEROSHOT_HYPOTHESES) == {"Support", "Oppose", "Neutral"}
     assert all("{target}" in h for h in stance.ZEROSHOT_HYPOTHESES.values())
-    assert stance.DEFAULT_STANCE_MODEL == "tfidf"  # zero-shot tied, did not beat, the majority baseline
+    assert stance.DEFAULT_STANCE_MODEL == "tfidf"  # zero-shot is the default only for the MyGov demo
     with pytest.raises(ValueError):
         stance.load_stance_classifier("bert")
     monkeypatch.setenv("POLICYLENS_ZEROSHOT_MODEL", "no/such-model-in-cache")
@@ -675,3 +675,14 @@ def test_mygov_consultation_text_extraction(tmp_path):
     (folder / "Public consultation on Government Open Data Use License - India _ MyGov.in.html").write_bytes(html.encode())
     assert find_mygov_consultation_text(tmp_path).startswith("The draft licence")
     assert find_mygov_consultation_text(tmp_path / "missing") is None
+
+
+def test_mygov_demo_defaults_to_zeroshot_and_multilingual():
+    import importlib.util
+    from pathlib import Path
+
+    spec = importlib.util.spec_from_file_location("run_demo", Path(__file__).resolve().parents[2] / "scripts" / "run_demo.py")
+    run_demo = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(run_demo)
+    assert run_demo.MYGOV_STANCE_MODEL == "zeroshot"
+    assert run_demo.MYGOV_EMBEDDING_MODEL == "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"

@@ -35,6 +35,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DEMO_DB = REPO_ROOT / "backend" / "policylens_demo.db"
 MYGOV_EMBEDDING_MODEL = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
+MYGOV_STANCE_MODEL = "zeroshot"  # see the comment at DEFAULT_STANCE_MODEL in ml/pipeline/stance.py
 MYGOV_DB = REPO_ROOT / "backend" / "policylens_mygov.db"  # real data stays out of the synthetic demo DB
 DEMO_CSV = REPO_ROOT / "data" / "sample" / "demo_policy_comments.csv"
 DEMO_TITLE = "Northvale Draft Active Travel Plan (synthetic demo)"
@@ -153,7 +154,10 @@ def main(argv=None) -> int:
         # the Devanagari ones by script rather than topic. An explicit setting still wins.
         if not os.environ.get("POLICYLENS_EMBEDDING_MODEL"):
             env["POLICYLENS_EMBEDDING_MODEL"] = MYGOV_EMBEDDING_MODEL
-        print(f"[demo] embeddings: {env.get('POLICYLENS_EMBEDDING_MODEL')}")
+        if not os.environ.get("POLICYLENS_STANCE_MODEL"):
+            env["POLICYLENS_STANCE_MODEL"] = MYGOV_STANCE_MODEL
+        print(f"[demo] embeddings: {env.get('POLICYLENS_EMBEDDING_MODEL')}; "
+              f"stance: {env['POLICYLENS_STANCE_MODEL']} (provisional)")
         if not source.policy_text:
             print("[demo] consultation page not found under <root>/mygov_consultations; no off-topic group")
         print(f"[demo] MyGov GODL comments: {st['loaded']} loaded, {st['excluded_signoff_or_mention']} left out "
