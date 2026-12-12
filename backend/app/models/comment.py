@@ -59,3 +59,15 @@ class CommentSourceMetadata(Base, TimestampMixin):
     submitted_at: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
 
     comment: Mapped["Comment"] = relationship(back_populates="source_metadata")
+
+
+class CommentSourceAlias(Base, TimestampMixin):
+    __tablename__ = "comment_source_aliases"
+    __table_args__ = (
+        UniqueConstraint("comment_id", "source_dataset", "source_record_id", name="uq_comment_source_alias"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    comment_id: Mapped[int] = mapped_column(ForeignKey("comments.id"), nullable=False, index=True)
+    source_dataset: Mapped[str] = mapped_column(String(200), nullable=False)
+    source_record_id: Mapped[str] = mapped_column(String(200), nullable=False)

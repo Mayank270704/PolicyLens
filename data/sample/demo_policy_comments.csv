@@ -1,0 +1,66 @@
+source_record_id,source_dataset,language,original_text
+demo-001,synthetic_demo,en,Protected bike lanes on Mill Road would finally make it safe for my kids to cycle to school. Please build them.
+demo-002,synthetic_demo,en,I was nearly hit by a delivery van last month while cycling on the high street. Physical separation from traffic is long overdue.
+demo-003,synthetic_demo,en,Painted lanes are not enough. Drivers park in them every day. Only kerb-separated lanes will actually protect cyclists.
+demo-004,synthetic_demo,en,As a parent I fully support the safe routes to school section. Our children deserve to get to school without dodging lorries.
+demo-005,synthetic_demo,en,The junction at Station Road and Canal Street is terrifying on a bike. Glad to see it listed as a priority for redesign.
+demo-006,synthetic_demo,en,Separated cycle tracks reduce injuries; the evidence from other towns is clear. Strongly in favour of the protected network.
+demo-007,synthetic_demo,en,"Please add lighting along the riverside path. It is unsafe after dark, especially in winter."
+demo-008,synthetic_demo,en,"The plan should lower the speed limit to 20 mph on residential streets. Speed is the main danger, not the lack of paint."
+demo-009,synthetic_demo,en,This plan will cost millions that the council simply does not have. Fix the potholes first before building new lanes.
+demo-010,synthetic_demo,en,Why are council tax payers funding infrastructure that a tiny minority will use? This is a waste of public money.
+demo-011,synthetic_demo,en,The budget section gives no breakdown of maintenance costs over ten years. How much will this really cost residents?
+demo-012,synthetic_demo,en,Spending £14 million on cycle lanes while libraries are closing is the wrong priority. I oppose this plan.
+demo-013,synthetic_demo,en,Who pays for this? The document mentions grant funding but does not say what happens if the grant falls through.
+demo-014,synthetic_demo,en,"Our roads are crumbling. Every penny should go to resurfacing, not to bike lanes that sit empty half the year."
+demo-015,synthetic_demo,en,Removing 120 parking spaces on the high street will kill local shops. My customers drive in from the villages.
+demo-016,synthetic_demo,en,I run a café on Market Street and losing on-street parking would be devastating for my business. Please reconsider.
+demo-017,synthetic_demo,en,Delivery access for shops must be guaranteed. The loading bay proposals are vague and impractical.
+demo-018,synthetic_demo,en,Studies show cyclists and pedestrians spend more in local shops over a month than drivers do. Removing parking could help the high street.
+demo-019,synthetic_demo,en,Business owners were not properly consulted about the parking changes. We found out from a leaflet.
+demo-020,synthetic_demo,en,"Replace the lost parking with a park-and-ride on the edge of town, otherwise trade will move to the out-of-town retail park."
+demo-021,synthetic_demo,en,Shared pedestrian and cycle paths are dangerous for blind and partially sighted people. Please keep them separate.
+demo-022,synthetic_demo,en,As a wheelchair user I welcome the dropped kerbs and wider pavements in section 4. This will make a real difference.
+demo-023,synthetic_demo,en,Older residents who cannot cycle will be cut off if bus routes are diverted to make room for bike lanes.
+demo-024,synthetic_demo,en,Floating bus stops force passengers to cross a cycle lane. This is a serious hazard for disabled people.
+demo-025,synthetic_demo,en,Please include adapted cycles and tricycles in the design standards. Many disabled people cycle and need wider lanes.
+demo-026,synthetic_demo,en,Benches and rest points along the new routes would help people with limited mobility use them too.
+demo-027,synthetic_demo,en,The consultation period of four weeks over the holidays is far too short. Extend it so more residents can respond.
+demo-028,synthetic_demo,en,The online survey only allows yes or no answers. That is not a genuine consultation.
+demo-029,synthetic_demo,en,Will the council publish the responses to this consultation and explain how they changed the plan?
+demo-030,synthetic_demo,en,I could not find a printed copy of the plan at the library. Not everyone can read a 90-page PDF online.
+demo-031,synthetic_demo,en,Public meetings should be held in the evening so working people can attend.
+demo-032,synthetic_demo,en,What is the policy on e-scooters? Will they be allowed in the new cycle lanes?
+demo-033,synthetic_demo,en,E-scooters travelling at high speed on shared paths are a menace. The plan must address this.
+demo-034,synthetic_demo,en,Rental e-scooters should be included in the plan; they are a popular way to get to the station.
+demo-035,synthetic_demo,en,Existing cycle paths are full of broken glass and overgrown hedges. Maintain what we have before building more.
+demo-036,synthetic_demo,en,Cutting car journeys will reduce air pollution near schools. This plan is good for public health.
+demo-037,synthetic_demo,en,The plan supports the town's net zero target. I strongly support it as part of tackling climate change.
+demo-038,synthetic_demo,en,"Tree planting along the new routes should be mandatory, not optional as section 7 suggests."
+demo-039,synthetic_demo,en,Drainage on the riverside path is terrible. It floods every time it rains.
+demo-040,synthetic_demo,en,How will the council measure whether the new lanes are being used? Will there be published counts?
+demo-041,synthetic_demo,en,Is there a timeline for when work on Mill Road would start and how long the disruption would last?
+demo-042,synthetic_demo,en,"Does the plan cover the new housing estate in the east of town, or only the centre?"
+demo-043,synthetic_demo,en,Section 3 refers to a traffic model. Can the council publish the model assumptions?
+demo-044,synthetic_demo,en,I have no strong view either way but would like to see the evidence on congestion before deciding.
+demo-045,synthetic_demo,en,Will cycle parking be provided at the railway station? The current racks are always full.
+demo-046,synthetic_demo,en,Good idea in theory but I doubt it will work here.
+demo-047,synthetic_demo,en,Bikes.
+demo-048,synthetic_demo,en,ok
+demo-049,synthetic_demo,en,I like cycling but I also drive to work every day so I am torn on this.
+demo-050,synthetic_demo,en,Something needs to change but I am not sure this is it.
+demo-051,synthetic_demo,en,Whatever.
+demo-052,synthetic_demo,en,Brilliant plan. I cycle to work daily and this would transform my commute.
+demo-053,synthetic_demo,en,Finally a council taking active travel seriously. I support every part of this.
+demo-054,synthetic_demo,en,The connected network is the key thing. Disconnected bits of lane are useless; this plan joins them up.
+demo-055,synthetic_demo,en,I support the plan and would add a bike hire scheme at the station.
+demo-056,synthetic_demo,en,More people would cycle if it felt safe. This plan makes it feel safe. Yes from me.
+demo-057,synthetic_demo,en,This is an anti-car agenda. People need their cars for work and family life.
+demo-058,synthetic_demo,en,Narrowing the main road will cause gridlock and push traffic onto residential side streets.
+demo-059,synthetic_demo,en,I oppose the plan. The hills in this town mean very few people will ever cycle.
+demo-060,synthetic_demo,en,Emergency vehicles will be slowed down by the narrower roads. This is dangerous.
+demo-061,synthetic_demo,en,The traffic on Station Road is already terrible. Taking away a lane will make it unbearable.
+demo-062,synthetic_demo,en,I live on Canal Street and the speeding is awful. Contact me at resident.example@example.com or 07700 900123 to discuss.
+demo-063,synthetic_demo,en,Removing 120 parking spaces on the high street will kill local shops. My customers drive in from the villages.
+demo-064,synthetic_demo,en,Protected bike lanes on Mill Road would finally make it safe for my kids to cycle to school. Please build them.
+demo-065,synthetic_demo,en,Protected bike lanes on Mill Road would finally make it safe for my kids to cycle to school. Please build them.

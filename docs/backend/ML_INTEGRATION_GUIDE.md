@@ -15,6 +15,19 @@ without redesigning anything around it.
 | `RepresentativeSelector` | `representative_selector.py` | **Yes** — `CentroidSimilarityRepresentativeSelector` is a real, working implementation (cosine similarity to the group centroid). It needs no trained model and fabricates nothing, just arithmetic over embeddings the caller supplies. |
 | `Summarizer` | `summarizer.py` | **Yes, for extractive** — `ExtractiveSummarizer` assembles representative comments verbatim (100% evidence coverage by construction). `NotYetConfiguredAbstractiveSummarizer` raises — abstractive summarization is explicitly out of scope until a faithfulness-evaluation methodology is separately scoped (`research/research_gaps/RESEARCH_GAP_ANALYSIS.md` gap 4). |
 
+## Concrete implementations used by the reviewer demo (`ml/pipeline/`)
+
+The placeholders above stay the backend defaults. `ml/pipeline/analyze_policy.py` wires concrete components in
+explicitly and writes their output to the database with a `ModelVersion` row each:
+
+| Interface / output | Implementation | Notes |
+|---|---|---|
+| `StanceClassifier` | `ml/pipeline/stance.py::TfidfLogRegProvisionalStanceClassifier` | Loads `models/stance/tfidf_logreg_v1` (SHA-256 verified; local only, git-ignored). Writes `source="model"` rows with a PROVISIONAL note and no confidence. The API flags every model stance as `provisional`. |
+| `EmbeddingProvider` | `ml/pipeline/embeddings.py::MiniLMEmbeddingProvider` | `all-MiniLM-L6-v2` via transformers + mean pooling. Falls back to TF-IDF + SVD when the weights are not cached; the run records which was used. |
+| `ConcernGrouper` | `ml/pipeline/grouping.py::AdaptiveConcernGrouper` | HDBSCAN first; K-Means with k = sqrt(n/2) when HDBSCAN finds fewer than two groups or leaves more than half the comments as noise. |
+| `RepresentativeSelector`, `Summarizer` | the existing `CentroidSimilarityRepresentativeSelector` and `ExtractiveSummarizer` | Summary = top-3 representatives quoted verbatim (PII-redacted text). |
+| Sentiment (no interface; new `sentiment_predictions` table) | `ml/pipeline/sentiment.py::PretrainedSentimentClassifier` | Default `distilbert/distilbert-base-uncased-finetuned-sst-2-english` (binary; override with `POLICYLENS_SENTIMENT_MODEL`). Tone only, never stance. Downloaded only with `--allow-download`. |
+
 ## Why placeholders raise instead of returning something
 
 Every `NotYetConfigured*`/`NotYetTrained*` class raises

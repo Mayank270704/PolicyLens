@@ -45,9 +45,67 @@ orchestrated eventually by `ml/pipeline/`.
 - `tests/` — unit, integration, and evaluation tests.
 - `configs/` — configuration files for pipeline stages.
 - `docs/` — architecture, dataset, and experiment documentation.
-- `backend/` — application backend (not yet implemented).
-- `frontend/` — web frontend (not yet implemented).
+- `backend/` — FastAPI + SQLAlchemy backend (`backend/app/`).
+- `frontend/` — Streamlit reviewer dashboard (`frontend/dashboard/`), a client of the API.
 - `scripts/` — utility and automation scripts.
+
+## Running the reviewer demo
+
+The reviewer dashboard is a Streamlit app that reads everything through the FastAPI API. It shows stance and sentiment
+breakdowns, concern clusters with their summaries, a word cloud, and a comment search with drill-down to each comment.
+
+**One command** (from the repository root, Python 3.13 with `requirements.txt` installed):
+
+```bash
+python scripts/run_demo.py
+```
+
+This will:
+
+1. Create a separate demo database, `backend/policylens_demo.db`, so your dev database is not touched.
+2. On first run, load a fictional policy and 65 **synthetic** comments from
+   [`data/sample/demo_policy_comments.csv`](data/sample/demo_policy_comments.csv).
+3. Run the analysis pipeline (`python -m ml.pipeline.analyze_policy`): a PII check, pretrained sentiment, provisional
+   stance, clustering, and extractive summaries. **The first run downloads the pretrained sentiment model (about
+   270 MB)** from Hugging Face. Later runs reuse it and skip work that is already stored.
+4. Start the API at <http://127.0.0.1:8000> (interactive docs at `/docs`) and the dashboard at
+   <http://127.0.0.1:8501>, and open the dashboard in your browser. Press **Ctrl+C** to stop both.
+
+Useful options:
+
+| Option | Effect |
+|---|---|
+| `--reset` | Delete the demo database and start over. |
+| `--offline` | Never download a model; a step whose model is not cached is skipped and shown as unavailable. |
+| `--skip-analysis` | Start the servers with whatever is already stored. |
+| `--csv FILE --title "..."` | Load your own comments (`original_text`, `source_dataset`, `source_record_id`, optional `language`) as a new policy. |
+| `--api-port`, `--ui-port`, `--no-browser` | Change ports, or do not open a browser. |
+
+**What the numbers mean (read before showing the demo):**
+
+- **Stance is provisional.** Human stance labels are not ready yet, so stance comes from the local TF-IDF + Logistic
+  Regression run in `models/stance/tfidf_logreg_v1`, which was trained on 175 single-annotator, non-adjudicated
+  comments. The API flags every model prediction `provisional: true`, and the dashboard says so wherever stance
+  appears. When a human label exists for a comment it replaces the model prediction automatically. On the synthetic
+  demo comments the model is often wrong (it finds very few Oppose), which is the point of the label. The stance run
+  is git-ignored; on a fresh clone without it the stance step is skipped and the dashboard shows stance as unavailable.
+- **Sentiment is tone, not stance.** It uses the pretrained
+  `distilbert/distilbert-base-uncased-finetuned-sst-2-english` model, which is binary, so factual comments are still
+  labelled Positive or Negative. Set `POLICYLENS_SENTIMENT_MODEL` to use a different Hugging Face sentiment model.
+- **Clusters** come from `all-MiniLM-L6-v2` embeddings. HDBSCAN runs first; on small or weakly structured sets it falls
+  back to K-Means with k ≈ √(n/2) (override with `POLICYLENS_CLUSTER_K`). Summaries are extractive: they quote the
+  comments nearest each cluster's centre. Stance is never an input to clustering.
+- Comments flagged by the PII heuristic are shown redacted.
+
+To run the pieces separately against your own database:
+
+```bash
+uvicorn backend.app.main:app                                   # API (DATABASE_URL selects the database)
+python -m ml.pipeline.analyze_policy --policy-id 1 --allow-download
+streamlit run frontend/dashboard/app.py                        # set POLICYLENS_API_URL if the API is not on :8000
+```
+
+Review endpoints are documented in [`docs/backend/API_DOCUMENTATION.md`](docs/backend/API_DOCUMENTATION.md).
 
 ## Current development stage
 

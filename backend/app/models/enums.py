@@ -30,6 +30,19 @@ class ModelComponent(str, enum.Enum):
     EMBEDDING = "embedding"
     CLUSTERING = "clustering"
     SUMMARIZER = "summarizer"
+    SENTIMENT = "sentiment"
+
+
+class SentimentLabel(str, enum.Enum):
+    """Tone of a comment, NOT its stance toward the policy. A sentiment
+    label is never converted into, or used as, a stance label anywhere in
+    this codebase (see docs/annotation/ANNOTATOR_DECISION_GUIDE.md: "angry"
+    is not Oppose). Neutral is only produced by sentiment models that have
+    a neutral class; the default binary SST-2 model emits Positive/Negative."""
+
+    POSITIVE = "Positive"
+    NEGATIVE = "Negative"
+    NEUTRAL = "Neutral"
 
 
 class SummaryMethod(str, enum.Enum):
