@@ -25,8 +25,9 @@ from frontend.dashboard.term_cloud import term_cloud_html  # noqa: E402
 STANCE_ORDER = ["Support", "Oppose", "Neutral", "Unclear"]
 STANCE_COLORS = ["#257de0", "#f47230", "#00b894", "#f2a600"]  # reference categorical slots 1-4 (validated)
 # Deliberately different hues from stance, so tone is never read as stance.
-SENTIMENT_ORDER = ["Positive", "Negative", "Neutral"]
-SENTIMENT_COLORS = ["#6a4ce2", "#ee7fac", "#f2a600"]  # validated as a set
+SENTIMENT_ORDER = ["Positive", "Neutral", "Negative"]  # positive pole, midpoint, negative pole
+# Colour follows the class, never its position; this order validated as adjacent pairs.
+SENTIMENT_COLOR = {"Positive": "#6a4ce2", "Neutral": "#f2a600", "Negative": "#ee7fac"}
 PAGE_SIZE = 25
 FILTER_KEYS = ("f_query", "f_stance", "f_sentiment", "f_group", "f_provisional")
 
@@ -271,14 +272,16 @@ with tab_overview:
             st.info("No sentiment scores yet. Run `python -m ml.pipeline.analyze_policy --policy-id "
                     f"{pid} --steps sentiment --allow-download`.")
         else:
-            df = pd.DataFrame([{"sentiment": lab, "count": sentiment["distribution"].get(lab, 0)}
-                               for lab in SENTIMENT_ORDER if sentiment["distribution"].get(lab)])
-            st.altair_chart(bar_chart(df, "sentiment", [s for s in SENTIMENT_ORDER if s in set(df["sentiment"])],
-                                      [c for s, c in zip(SENTIMENT_ORDER, SENTIMENT_COLORS) if s in set(df["sentiment"])],
+            labels = [lab for lab in SENTIMENT_ORDER if lab in sentiment["labels"]]  # zero-count classes included
+            df = pd.DataFrame([{"sentiment": lab, "count": sentiment["distribution"].get(lab, 0)} for lab in labels])
+            st.altair_chart(bar_chart(df, "sentiment", labels, [SENTIMENT_COLOR[lab] for lab in labels],
                                       "Comments by sentiment"), width="stretch")
+            caveat = ("This model has three classes, but it was trained on English tweets, so long, formal or "
+                      "Hindi/Hinglish comments are outside its domain."
+                      if "Neutral" in labels else
+                      "This model has no Neutral class, so factual comments are forced into Positive or Negative.")
             st.caption(
-                f"Pretrained model: `{', '.join(sentiment['model_names'])}`. {sentiment['note']} "
-                "The default model is binary, so factual comments are still forced into Positive or Negative. "
+                f"Pretrained model: `{', '.join(sentiment['model_names'])}`. {sentiment['note']} {caveat} "
                 f"Mean confidence of the chosen label: {sentiment['mean_label_score']:.2f}."
             )
             with st.expander("Table view"):

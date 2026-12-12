@@ -38,7 +38,7 @@ class SentimentLabel(str, enum.Enum):
     label is never converted into, or used as, a stance label anywhere in
     this codebase (see docs/annotation/ANNOTATOR_DECISION_GUIDE.md: "angry"
     is not Oppose). Neutral is only produced by sentiment models that have
-    a neutral class; the default binary SST-2 model emits Positive/Negative."""
+    a neutral class, such as the default cardiffnlp/twitter-roberta-base-sentiment-latest."""
 
     POSITIVE = "Positive"
     NEGATIVE = "Negative"

@@ -37,5 +37,5 @@ streamlit==1.57.0
 altair==6.1.0
 pandas==3.0.5
 requests==2.32.5
-transformers==4.57.1   # pretrained sentiment (SST-2) + MiniLM embeddings; run with USE_TF=0 (set automatically)
+transformers==4.57.1   # pretrained sentiment (Cardiff Twitter RoBERTa) + MiniLM embeddings; run with USE_TF=0 (set automatically)
 torch==2.8.0           # CPU build is enough

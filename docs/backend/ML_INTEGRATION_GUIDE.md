@@ -26,7 +26,7 @@ explicitly and writes their output to the database with a `ModelVersion` row eac
 | `EmbeddingProvider` | `ml/pipeline/embeddings.py::MiniLMEmbeddingProvider` | `all-MiniLM-L6-v2` via transformers + mean pooling. Falls back to TF-IDF + SVD when the weights are not cached; the run records which was used. |
 | `ConcernGrouper` | `ml/pipeline/grouping.py::AdaptiveConcernGrouper` | HDBSCAN first; K-Means with k = sqrt(n/2) when HDBSCAN finds fewer than two groups or leaves more than half the comments as noise. |
 | `RepresentativeSelector`, `Summarizer` | the existing `CentroidSimilarityRepresentativeSelector` and `ExtractiveSummarizer` | Summary = top-3 representatives quoted verbatim (PII-redacted text). |
-| Sentiment (no interface; new `sentiment_predictions` table) | `ml/pipeline/sentiment.py::PretrainedSentimentClassifier` | Default `distilbert/distilbert-base-uncased-finetuned-sst-2-english` (binary; override with `POLICYLENS_SENTIMENT_MODEL`). Tone only, never stance. Downloaded only with `--allow-download`. |
+| Sentiment (no interface; new `sentiment_predictions` table) | `ml/pipeline/sentiment.py::PretrainedSentimentClassifier` | Default `cardiffnlp/twitter-roberta-base-sentiment-latest` (Positive / Neutral / Negative; trained on English tweets; override with `POLICYLENS_SENTIMENT_MODEL`). Tone only, never stance. Downloaded only with `--allow-download`. |
 
 ## Why placeholders raise instead of returning something
 

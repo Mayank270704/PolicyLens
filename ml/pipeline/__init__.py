@@ -9,3 +9,6 @@ import os
 os.environ.setdefault("USE_TF", "0")
 os.environ.setdefault("TRANSFORMERS_NO_TF", "1")
 os.environ.setdefault("USE_TORCH", "1")
+# Some models (e.g. the default sentiment model) ship only pytorch_model.bin;
+# without this, transformers may ask the Hub to open a safetensors-conversion PR.
+os.environ.setdefault("DISABLE_SAFETENSORS_CONVERSION", "true")
