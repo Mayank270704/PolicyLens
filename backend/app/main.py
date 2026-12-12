@@ -16,7 +16,7 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from backend.app.database import init_db
-from backend.app.routers import analytics, bulk, comments, concerns, policies, reports, retrieval, stance
+from backend.app.routers import analytics, bulk, comments, concerns, policies, reports, retrieval, review, stance
 from backend.app.schemas.common import ErrorDetail, ErrorResponse
 
 
@@ -65,3 +65,4 @@ app.include_router(reports.router)
 app.include_router(bulk.router)
 app.include_router(retrieval.router)
 app.include_router(analytics.router)
+app.include_router(review.router)

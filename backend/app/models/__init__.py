@@ -1,5 +1,5 @@
 from backend.app.models.base import Base
-from backend.app.models.comment import Comment, CommentSourceMetadata
+from backend.app.models.comment import Comment, CommentSourceAlias, CommentSourceMetadata
 from backend.app.models.contact import SubmitterContact
 from backend.app.models.concern import ConcernGroup, GroupMembership, RepresentativeComment
 from backend.app.models.enums import (
@@ -7,11 +7,13 @@ from backend.app.models.enums import (
     ExclusionCode,
     ModelComponent,
     PredictionSource,
+    SentimentLabel,
     StanceLabel,
     SummaryMethod,
 )
 from backend.app.models.import_log import ImportRun
 from backend.app.models.policy import PolicyDocument, PolicyDocumentVersion, PolicySection
+from backend.app.models.sentiment import SentimentPrediction
 from backend.app.models.stance import StancePrediction
 from backend.app.models.summary import EvidenceReference, Summary
 from backend.app.models.versioning import ModelVersion
@@ -19,6 +21,7 @@ from backend.app.models.versioning import ModelVersion
 __all__ = [
     "Base",
     "Comment",
+    "CommentSourceAlias",
     "CommentSourceMetadata",
     "SubmitterContact",
     "ConcernGroup",
@@ -28,6 +31,8 @@ __all__ = [
     "ExclusionCode",
     "ModelComponent",
     "PredictionSource",
+    "SentimentLabel",
+    "SentimentPrediction",
     "StanceLabel",
     "SummaryMethod",
     "ImportRun",

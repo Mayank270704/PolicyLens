@@ -1,7 +1,7 @@
 import csv
 import io
 
-from backend.app.models.comment import Comment
+from backend.app.models.comment import Comment, CommentSourceAlias
 from backend.app.models.import_log import ImportRun
 from backend.app.models.policy import PolicyDocument
 from backend.app.services.bulk_export import export_comments_csv
@@ -108,6 +108,33 @@ def test_reimporting_the_same_file_is_idempotent(db_session):
     comments = db_session.query(Comment).filter_by(policy_document_id=policy.id).all()
     assert len(comments) == 3
     assert all(c.multiplicity == 1 for c in comments)  # NOT incremented by the idempotent re-import
+
+
+def test_reimport_with_duplicate_text_rows_is_idempotent(db_session):
+    policy = _policy(db_session)
+    csv_text = (
+        "original_text,source_dataset,source_record_id\n"
+        "Exactly the same text.,a,1\n"
+        "Exactly the same text.,a,2\n"
+        "A different comment.,a,3\n"
+    )
+
+    report1 = import_comments_csv(db_session, policy.id, list(csv.DictReader(io.StringIO(csv_text))), "run1.csv")
+    comments = db_session.query(Comment).filter_by(policy_document_id=policy.id).all()
+    duplicated = next(c for c in comments if c.original_text == "Exactly the same text.")
+    assert len(comments) == 2
+    assert duplicated.multiplicity == 2
+    assert report1.incremented_count == 1
+    aliases_after_first = db_session.query(CommentSourceAlias).count()
+
+    report2 = import_comments_csv(db_session, policy.id, list(csv.DictReader(io.StringIO(csv_text))), "run2.csv")
+    db_session.refresh(duplicated)
+    assert report2.skipped_already_imported_count == 3
+    assert report2.incremented_count == 0
+    assert report2.created_count == 0
+    assert duplicated.multiplicity == 2
+    assert db_session.query(CommentSourceAlias).count() == aliases_after_first
+    assert db_session.query(Comment).filter_by(policy_document_id=policy.id).count() == 2
 
 
 # ---- batch processing --------------------------------------------------------

@@ -32,7 +32,7 @@ from typing import Iterable
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from backend.app.models.comment import Comment, CommentSourceMetadata
+from backend.app.models.comment import Comment, CommentSourceAlias, CommentSourceMetadata
 from backend.app.models.import_log import ImportRun
 from backend.app.services.validation import hash_normalized_text, normalize_text
 
@@ -75,7 +75,12 @@ def _load_existing_source_keys(db: Session, policy_id: int) -> set[tuple[str, st
         .join(Comment, Comment.id == CommentSourceMetadata.comment_id)
         .where(Comment.policy_document_id == policy_id)
     )
-    return set(db.execute(stmt).all())
+    alias_stmt = (
+        select(CommentSourceAlias.source_dataset, CommentSourceAlias.source_record_id)
+        .join(Comment, Comment.id == CommentSourceAlias.comment_id)
+        .where(Comment.policy_document_id == policy_id)
+    )
+    return set(db.execute(stmt).all()) | set(db.execute(alias_stmt).all())
 
 
 def _load_existing_text_hashes(db: Session, policy_id: int) -> dict[str, int]:
@@ -131,6 +136,13 @@ def import_comments_csv(
             if text_hash in existing_text_hashes:
                 existing_comment = db.get(Comment, existing_text_hashes[text_hash])
                 existing_comment.multiplicity += 1
+                db.add(
+                    CommentSourceAlias(
+                        comment_id=existing_comment.id,
+                        source_dataset=source_key[0],
+                        source_record_id=source_key[1],
+                    )
+                )
                 report.incremented_count += 1
             else:
                 comment = Comment(
