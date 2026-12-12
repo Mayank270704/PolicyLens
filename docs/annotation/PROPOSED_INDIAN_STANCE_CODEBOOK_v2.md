@@ -1,5 +1,7 @@
 # PROPOSED Indian stance codebook v2 — MyGov (PROPOSED — NOT ADOPTED)
 
+> **Superseded on adoption (D6) by the post-pilot revision (2026-11-25):** [STANCE_CODEBOOK_v2.md](STANCE_CODEBOOK_v2.md). The changes and the evidence for them are in [reports/ANNOTATION_PROTOCOL_REVISION_v2.md](../../reports/ANNOTATION_PROTOCOL_REVISION_v2.md). This 14 Nov proposal is kept unchanged below for the record.
+
 > **Status: PROPOSED — NOT ADOPTED.** The original `OLD:indian/reports/mygov_annotation_codebook_v1.md` is unchanged and remains the only existing codebook. This proposal needs the decisions D1–D6 in [INDIAN_STANCE_CODEBOOK_REVIEW.md](INDIAN_STANCE_CODEBOOK_REVIEW.md) and a pilot before use.
 >
 > **Machine-readable schema:** `ml/indian_stance/annotation_schema.py` (`indian_stance_annotation_schema_v2_PROPOSED`). The validator `ml/indian_stance/validate_annotations.py` enforces it.

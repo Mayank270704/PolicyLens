@@ -1,5 +1,7 @@
 # Annotator decision guide — Indian stance (PROPOSED — NOT ADOPTED)
 
+> **Superseded on adoption (D6) by the post-pilot revision (2026-11-25):** [STANCE_CODEBOOK_v2.md](STANCE_CODEBOOK_v2.md), [STANCE_DECISION_TREE_v2.md](STANCE_DECISION_TREE_v2.md), [ANNOTATOR_QUICK_REFERENCE_v2.md](ANNOTATOR_QUICK_REFERENCE_v2.md). This guide is kept unchanged below as the version that applied around the 49-item pilot.
+
 A one-page companion to [PROPOSED_INDIAN_STANCE_CODEBOOK_v2.md](PROPOSED_INDIAN_STANCE_CODEBOOK_v2.md) (MyGov) and [PROPOSED_TWEET_STANCE_GUIDE_v1.md](PROPOSED_TWEET_STANCE_GUIDE_v1.md) (tweets). All examples are **SYNTHETIC**.
 
 ## The four questions, in order

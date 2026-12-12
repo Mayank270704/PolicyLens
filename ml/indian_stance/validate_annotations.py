@@ -99,8 +99,10 @@ def validate(path: Path, source_root: Path | None) -> dict:
     if len(ann_ids) > 1:
         errors.append(f"more than one annotator_id in one sheet: {sorted(ann_ids)}")
     labelled = [r for r in annotated if r.get("stance")]
+    deferred = [r for r in annotated if S.is_deferred(r)]
     return {"file": str(path), "kind": kind, "schema_version": S.SCHEMA_VERSION, "items": len(rows),
-            "annotated_rows": len(annotated), "unannotated_rows": len(rows) - len(annotated),
+            "annotated_rows": len(annotated) - len(deferred), "deferred_language_rows": len(deferred),
+            "unannotated_rows": len(rows) - len(annotated),
             "stance_counts": pd.Series([r["stance"] for r in labelled], dtype=str).value_counts().to_dict(),
             "exclusion_counts": pd.Series([r["exclusion_code"] for r in annotated if r.get("exclusion_code")], dtype=str).value_counts().to_dict(),
             "provenance_checked": source_root is not None, "errors": errors[:200], "error_count": len(errors),

@@ -14,7 +14,12 @@ EXCLUSION_CODES = ("OFF_TOPIC", "NON_SUBSTANTIVE", "ATTACHMENT_ONLY", "UNREADABL
 CONFIDENCE_VALUES = ("1", "2", "3")  # 1 low / borderline, 2 medium, 3 high: a property of the label
 NEEDS_REVIEW_VALUES = ("yes", "no")  # a workflow request, recorded separately from confidence
 NEEDS_REVIEW_REASONS = ("BORDERLINE", "LANGUAGE", "PRIVACY", "GUIDELINE_GAP", "OTHER")
-RATIONALE_REQUIRED_FOR_STANCE = ("Oppose", "Unclear")
+# Codebook v2 post-pilot revision (2026-11-25, logged in ANNOTATION_CHANGELOG.md): a rationale is required for
+# EVERY annotated row (previously only Oppose, Unclear, exclusions and needs_review = yes).
+RATIONALE_REQUIRED_FOR_STANCE = STANCE_LABELS
+# An annotator who cannot read the comment's language gives no label: stance and exclusion stay blank,
+# needs_review = yes with this reason, and the item goes to an annotator who reads it.
+DEFERRAL_REASON = "LANGUAGE"
 SENTIMENT_LIKE_VALUES = frozenset({"positive", "negative", "pos", "neg", "mixed", "0", "2", "4", "-1", "1"})
 
 MYGOV_STANCE_TARGET = "GODL_INDIA_DRAFT_2016"  # draft Government Open Data Use License - India
@@ -46,12 +51,27 @@ def is_annotated(row: dict, kind: str) -> bool:
     return any(str(row.get(f, "")).strip() for f in label_fields(kind))
 
 
+def is_deferred(row: dict) -> bool:
+    """A language deferral: no stance, no exclusion, needs_review = yes for LANGUAGE. It is not an annotation."""
+    g = lambda f: str(row.get(f, "")).strip()
+    return (not g("stance") and not g("exclusion_code") and g("needs_review") == "yes"
+            and g("needs_review_reason") == DEFERRAL_REASON)
+
+
 def validate_label_row(row: dict, kind: str) -> list[str]:
     """Return problems for one row. A row with every label field blank is unannotated, not invalid."""
     g = lambda f: str(row.get(f, "")).strip()
     if not is_annotated(row, kind):
         return []
     p: list[str] = []
+    if is_deferred(row):
+        if g("confidence") or g("unclear_reason"):
+            p.append("a LANGUAGE deferral gives no label: leave confidence and unclear_reason blank")
+        if len(g("rationale").split()) < 3:
+            p.append("rationale of at least 3 words required (say which language could not be read)")
+        if not g("annotator_id"):
+            p.append("annotator_id required")
+        return p
     stance, excl = g("stance"), g("exclusion_code")
     if stance == "Mixed":
         p.append("'Mixed' is a codebook-v1 label outside the 4-class scheme; use Unclear with unclear_reason = MIXED")
@@ -77,7 +97,7 @@ def validate_label_row(row: dict, kind: str) -> list[str]:
         p.append("needs_review_reason must be blank when needs_review = no")
     needs_rationale = stance in RATIONALE_REQUIRED_FOR_STANCE or bool(excl) or g("needs_review") == "yes"
     if needs_rationale and len(g("rationale").split()) < 3:
-        p.append("rationale of at least 3 words required for Oppose, Unclear, exclusions and needs_review = yes")
+        p.append("rationale of at least 3 words required for every label (stance or exclusion)")
     if not g("annotator_id"):
         p.append("annotator_id required")
     if kind == "tweets" and stance and not g("stance_target"):

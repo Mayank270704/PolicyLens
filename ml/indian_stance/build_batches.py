@@ -2,7 +2,7 @@
 
 Text is deliberately not copied: the project's own rights audit records MyGov and the tweets as
 blocked (no evidenced reuse or annotation permission). ml/indian_stance/materialize_text.py adds
-redacted text later, and only against a recorded clearance decision.
+steward-reviewed, redacted text later.
 
     python -m ml.indian_stance.build_batches mygov  --quality-dir data/processed/indian/mygov_quality_v2 \
         --out-dir data/annotations/indian/mygov_batch_v2

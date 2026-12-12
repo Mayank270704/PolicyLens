@@ -376,5 +376,5 @@ def test_main_phase_splits_into_numbered_batches():
     assert len(b1) == 100 and len(b3) == 51 and b1.annotation_order.astype(int).tolist() == list(range(50, 150))
     allb = pd.concat(materialize_text.select_subset(df, "mygov", n) for n in materialize_text.batch_names(df, "mygov"))
     assert sorted(allb.item_id) == sorted(df.item_id[df.legacy_annotation_batch == "main"])
-    with pytest.raises(materialize_text.ClearanceError, match="main_01"):
+    with pytest.raises(materialize_text.MaterializeError, match="main_01"):
         materialize_text.select_subset(df, "mygov", "main_04")
