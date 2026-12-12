@@ -60,7 +60,7 @@ with genuine data on the line.
 ## Decision criteria for "is this experiment worth running"
 
 Before spending CPU time (or, for experiment 4, a meaningful chunk of an
-8 GB machine's headroom) on any classification experiment:
+16 GB machine's headroom) on any classification experiment:
 
 1. Does the finalized dataset actually have enough examples of each class
    to make the comparison meaningful? (`evaluate.py`'s stance distribution

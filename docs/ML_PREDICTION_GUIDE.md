@@ -36,7 +36,7 @@ python -m ml.indian_stance.predict --model models\stance\indian_mygov_v1\model.j
 ## Behaviour
 
 - **Rows are kept:** no row is dropped. Empty or missing text, or a missing ID, gives no prediction and `needs_review = yes`.
-- **Memory:** input is read in chunks of 5,000 rows (`--chunksize`), so memory stays low on 8 GB machines.
+- **Memory:** input is read in chunks of 5,000 rows (`--chunksize`), so memory stays low (the baseline is a 16 GB RAM, CPU-only machine).
 - **Write-once output:** an existing output file is refused, and a failed run leaves no partial file.
 - **Integrity:** the model's SHA-256 must match the value recorded at training, or prediction is refused.
 - **Clear errors** are given for a missing file, missing columns or duplicate IDs; the exit code is 2.

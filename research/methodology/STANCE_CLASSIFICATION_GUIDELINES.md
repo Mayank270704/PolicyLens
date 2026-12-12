@@ -351,7 +351,7 @@ only:
 
 **Selection criteria to be applied once the literature review and dataset
 audit are complete:**
-- Compatibility with CPU execution and the 8 GB RAM development constraint
+- Compatibility with CPU execution and the 16 GB RAM development constraint
   stated in the project README, with GPU use treated as optional
   acceleration rather than a requirement.
 - Open-source and freely licensed, per project constraints.

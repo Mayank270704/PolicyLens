@@ -2,7 +2,7 @@
 #
 # Dependencies are added incrementally as each stage is implemented, to keep
 # the environment light and avoid unnecessary installs on constrained
-# hardware (8 GB RAM laptop, CPU-first with optional GPU). Every package
+# hardware (16 GB RAM laptop, CPU-first with optional GPU). Every package
 # below was already present in the development environment when the
 # backend was built -- none were newly installed for that work; this list
 # documents what's actually in use, it does not request new installs.

@@ -80,4 +80,4 @@ python -m ml.indian_stance.evaluate --run-dir data/processed/indian/runs/mygov_b
 - **MyGov:** at most 541 items, fewer once `OFF_TOPIC` and other exclusions are removed, all from one consultation. A test split of about 80 items gives wide confidence intervals. Results would describe one 2016 licence consultation only.
 - **Tweets:** up to 1,500 items, but stance coverage depends on how many tweets have a policy target (D5). Person/party-only tweets are excluded.
 - **Not stance data:** CIVIS and Lok Sabha are retrieval/context sources and never stance examples. Sentiment140, the Hinglish sentiment sets and the weak predictions are quarantined.
-- **Transformers:** none are planned at this scale on 8 GB RAM.
+- **Transformers:** none are planned at this scale. (Planned when the machine had 8 GB RAM; it now has 16 GB, CPU baseline with optional GPU.)

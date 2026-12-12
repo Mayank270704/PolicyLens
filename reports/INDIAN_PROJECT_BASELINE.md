@@ -13,7 +13,7 @@
 
 **How sources are found:** code locates `indian/` through `--source-root`, or the environment variable `POLICYLENS_INDIAN_SOURCE_ROOT`, or the default `../dataset/indian` relative to this repository. No absolute path is hard-coded. Manifests label files `OLD:<path>` and `NEW:<path>`.
 
-**Environment:** Python 3.13.7; pandas 3.0.5; pyarrow 24.0.0; scikit-learn 1.9.0; numpy 2.5.3. No language-identification library is installed. 8 GB RAM.
+**Environment:** Python 3.13.7; pandas 3.0.5; pyarrow 24.0.0; scikit-learn 1.9.0; numpy 2.5.3. No language-identification library is installed. 8 GB RAM at the time of this baseline (the machine now has 16 GB; CPU baseline, GPU optional).
 
 **Disk space:** only **8.4 GB free** on C: (98% used). Nothing large was copied, and `dataset.zip` was not extracted.
 

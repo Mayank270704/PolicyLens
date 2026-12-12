@@ -47,7 +47,7 @@ def validate_upload(filename: str, raw_bytes: bytes) -> str:
         raise DocumentValidationError("Uploaded file is empty.")
     if len(raw_bytes) > MAX_UPLOAD_SIZE_BYTES:
         raise DocumentValidationError(
-            f"File exceeds the {MAX_UPLOAD_SIZE_BYTES} byte limit (respects the 8 GB RAM constraint)."
+            f"File exceeds the {MAX_UPLOAD_SIZE_BYTES} byte limit (respects the 16 GB RAM, CPU-baseline constraint)."
         )
     return extension
 
