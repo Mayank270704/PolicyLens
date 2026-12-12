@@ -67,7 +67,7 @@ This will:
    [`data/sample/demo_policy_comments.csv`](data/sample/demo_policy_comments.csv).
 3. Run the analysis pipeline (`python -m ml.pipeline.analyze_policy`): a PII check, pretrained sentiment, provisional
    stance, clustering, and extractive summaries. **The first run downloads the pretrained sentiment model (about
-   270 MB)** from Hugging Face. Later runs reuse it and skip work that is already stored.
+   500 MB)** from Hugging Face. Later runs reuse it and skip work that is already stored.
 4. Start the API at <http://127.0.0.1:8000> (interactive docs at `/docs`) and the dashboard at
    <http://127.0.0.1:8501>, and open the dashboard in your browser. Press **Ctrl+C** to stop both.
 
@@ -89,9 +89,10 @@ Useful options:
   appears. When a human label exists for a comment it replaces the model prediction automatically. On the synthetic
   demo comments the model is often wrong (it finds very few Oppose), which is the point of the label. The stance run
   is git-ignored; on a fresh clone without it the stance step is skipped and the dashboard shows stance as unavailable.
-- **Sentiment is tone, not stance.** It uses the pretrained
-  `distilbert/distilbert-base-uncased-finetuned-sst-2-english` model, which is binary, so factual comments are still
-  labelled Positive or Negative. Set `POLICYLENS_SENTIMENT_MODEL` to use a different Hugging Face sentiment model.
+- **Sentiment is tone, not stance.** It uses the pretrained `cardiffnlp/twitter-roberta-base-sentiment-latest`
+  model (Positive / Neutral / Negative). It was trained on English tweets, so long, formal or Hindi/Hinglish
+  comments are outside its domain. Set `POLICYLENS_SENTIMENT_MODEL` to use a different Hugging Face sentiment model;
+  a newer model's scores replace older ones in the dashboard, and the older scores stay in each comment's history.
 - **Clusters** come from `all-MiniLM-L6-v2` embeddings. HDBSCAN runs first; on small or weakly structured sets it falls
   back to K-Means with k ≈ √(n/2) (override with `POLICYLENS_CLUSTER_K`). Summaries are extractive: they quote the
   comments nearest each cluster's centre. Stance is never an input to clustering.

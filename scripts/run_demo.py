@@ -9,7 +9,7 @@ What it does:
      in data/sample/demo_policy_comments.csv (or --csv FILE).
   3. Runs the analysis pipeline (ml/pipeline/analyze_policy.py): PII check,
      pretrained sentiment, provisional stance, clusters and summaries. The first
-     run downloads the pretrained sentiment model (~270 MB) unless --offline.
+     run downloads the pretrained sentiment model (~500 MB) unless --offline.
   4. Starts the FastAPI API and the Streamlit dashboard, and stops both on Ctrl+C.
 
 Options: --reset (rebuild the demo DB), --skip-analysis, --offline,
@@ -124,7 +124,7 @@ def main(argv=None) -> int:
         cmd = [sys.executable, "-m", "ml.pipeline.analyze_policy", "--policy-id", str(policy_id)]
         if not args.offline:
             cmd.append("--allow-download")
-            print("[demo] analysing comments (the first run may download the ~270 MB sentiment model)...")
+            print("[demo] analysing comments (the first run may download the ~500 MB sentiment model)...")
         if subprocess.run(cmd, cwd=REPO_ROOT, env=env).returncode != 0:
             print("[demo] analysis failed; starting the dashboard with whatever is stored")
 

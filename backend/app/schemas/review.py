@@ -27,7 +27,8 @@ class SentimentOverview(BaseModel):
     available: bool
     scored_count: int
     pending_count: int
-    distribution: dict[str, int]
+    labels: list[str]  # classes the sentiment model can emit, display order Positive, Neutral, Negative
+    distribution: dict[str, int]  # every class in `labels`, zero included
     mean_label_score: Optional[float]
     model_names: list[str]
     note: str

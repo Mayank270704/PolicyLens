@@ -50,6 +50,8 @@ PROVISIONAL_STANCE_NOTE = (
     "Do not report it as a finding."
 )
 SNIPPET_LEN = 240
+# Canonical display order: positive pole, neutral midpoint, negative pole.
+SENTIMENT_ORDER = ("Positive", "Neutral", "Negative")
 TOKEN_RE = re.compile(r"[a-z][a-z'\-]{2,}")
 # Domain-generic words that dominate every policy-comment corpus and say
 # nothing about a particular policy; removed on top of sklearn's English list.
@@ -211,6 +213,14 @@ def compute_overview(db: Session, policy_id: int) -> dict:
     model_count = sum(1 for s in stances.values() if s.provisional)
 
     sentiment_dist = Counter(s.label for s in sentiments.values())
+    # Classes the model(s) can emit, from their stored config, so a class with
+    # zero comments is reported as 0 rather than silently missing.
+    label_set = set(sentiment_dist)
+    for mv in db.execute(
+        select(ModelVersion).where(ModelVersion.id.in_({s.model_version_id for s in sentiments.values()}))
+    ).scalars():
+        label_set |= set((mv.config or {}).get("labels", {}).values())
+    sentiment_labels = [lab for lab in SENTIMENT_ORDER if lab in label_set]
     mean_score = (sum(s.score for s in sentiments.values()) / len(sentiments)) if sentiments else None
 
     run = latest_clustering_run(db, policy_id)
@@ -242,10 +252,11 @@ def compute_overview(db: Session, policy_id: int) -> dict:
             "available": bool(sentiments),
             "scored_count": len(sentiments),
             "pending_count": len(comments) - len(sentiments),
-            "distribution": dict(sentiment_dist),
+            "labels": sentiment_labels,
+            "distribution": {lab: sentiment_dist.get(lab, 0) for lab in sentiment_labels},
             "mean_label_score": round(mean_score, 4) if mean_score is not None else None,
             "model_names": sorted({s.model_name for s in sentiments.values()}),
-            "note": "Sentiment is tone from a pretrained general-domain model, not stance toward the policy.",
+            "note": "Sentiment is tone from a pretrained model, not stance toward the policy.",
         },
         "clusters": {
             "available": bool(groups),

@@ -19,7 +19,13 @@ from backend.app.services import review as svc
 from backend.app.services.validation import hash_normalized_text, normalize_text
 from ml.pipeline import analyze_policy as ap
 from ml.pipeline.grouping import AdaptiveConcernGrouper
-from ml.pipeline.sentiment import SentimentModelUnavailable, SentimentResult, normalize_label
+from ml.pipeline.sentiment import (
+    DEFAULT_SENTIMENT_MODEL,
+    SentimentModelUnavailable,
+    SentimentResult,
+    normalize_label,
+    preprocess,
+)
 
 TEXTS = [
     "Protected bike lanes would make cycling to school safe.",
@@ -61,16 +67,18 @@ def _mv(db, component, name="m", version="v1") -> ModelVersion:
 
 
 class StubSentiment:
+    """Three classes like the default Cardiff model: questions are Neutral."""
     model_name = "stub-sentiment"
     revision = "rev1"
-    config = {"labels": {0: "Negative", 1: "Positive"}}
+    config = {"labels": {0: "Negative", 1: "Neutral", 2: "Positive"}}
 
     def __init__(self):
         self.calls = 0
 
     def predict(self, texts):
         self.calls += 1
-        return [SentimentResult("Negative" if "parking" in t.lower() else "Positive", 0.9) for t in texts]
+        return [SentimentResult("Neutral" if t.endswith("?") else "Negative" if "parking" in t.lower() else "Positive", 0.9)
+                for t in texts]
 
 
 class StubStance(StanceClassifier):
@@ -188,10 +196,50 @@ def test_grouper_keeps_hdbscan_on_clear_structure():
 
 
 def test_sentiment_label_normalization():
-    assert normalize_label("POSITIVE") == "Positive"
-    assert normalize_label("neutral") == "Neutral"
+    # cardiffnlp/twitter-roberta-base-sentiment-latest config.id2label: negative / neutral / positive
+    assert [normalize_label(x) for x in ("negative", "neutral", "positive")] == ["Negative", "Neutral", "Positive"]
+    assert normalize_label("POSITIVE") == "Positive"  # SST-2 style
     with pytest.raises(SentimentModelUnavailable):
         normalize_label("LABEL_0")
+
+
+def test_default_sentiment_model_is_three_class_cardiff():
+    assert DEFAULT_SENTIMENT_MODEL == "cardiffnlp/twitter-roberta-base-sentiment-latest"
+
+
+def test_sentiment_preprocessing_follows_model_card():
+    assert preprocess("@mygov see https://x.in/a and www.y.org") == "@user see http and http"
+    assert preprocess("mail a@b.org") == "mail a@b.org"  # an email address is not a mention
+    assert preprocess("   ") == "."
+
+
+def test_zero_count_sentiment_classes_are_reported(client, db_session):
+    class AllPositive(StubSentiment):
+        def predict(self, texts):
+            return [SentimentResult("Positive", 0.8) for _ in texts]
+
+    p = _policy(db_session)
+    _comments(db_session, p.id, TEXTS[:3])
+    ap.run_sentiment(db_session, p.id, AllPositive(), ap.StepReport(p.id))
+    sent = client.get(f"/policies/{p.id}/review/overview").json()["sentiment"]
+    assert sent["labels"] == ["Positive", "Neutral", "Negative"]
+    assert sent["distribution"] == {"Positive": 3, "Neutral": 0, "Negative": 0}
+
+
+def test_newer_sentiment_model_supersedes_older(client, db_session):
+    class Binary(StubSentiment):
+        model_name, config = "old-binary", {"labels": {0: "Negative", 1: "Positive"}}
+
+        def predict(self, texts):
+            return [SentimentResult("Negative", 0.7) for _ in texts]
+
+    p = _policy(db_session)
+    cs = _comments(db_session, p.id, TEXTS[5:6])
+    ap.run_sentiment(db_session, p.id, Binary(), ap.StepReport(p.id))
+    ap.run_sentiment(db_session, p.id, StubSentiment(), ap.StepReport(p.id))
+    sent = client.get(f"/policies/{p.id}/review/overview").json()["sentiment"]
+    assert sent["model_names"] == ["stub-sentiment"] and sent["distribution"]["Neutral"] == 1
+    assert len(client.get(f"/review/comments/{cs[0].id}").json()["sentiment_history"]) == 2
 
 
 # ---- review service / API ---------------------------------------------------------
@@ -204,7 +252,8 @@ def test_overview_marks_model_stance_provisional(client, analysed):
     assert st["provisional_count"] == len(cs) and st["human_labelled_count"] == 0
     assert st["distribution"] == {"Oppose": 3, "Support": 3}
     assert "PROVISIONAL" in st["note"]
-    assert body["sentiment"]["distribution"] == {"Negative": 3, "Positive": 3}
+    assert body["sentiment"]["labels"] == ["Positive", "Neutral", "Negative"]
+    assert body["sentiment"]["distribution"] == {"Positive": 2, "Neutral": 1, "Negative": 3}
     assert body["clusters"] == {"available": True, "count": 2, "noise_comment_count": 0,
                                 "clustering_model_version_id": body["clusters"]["clustering_model_version_id"]}
 
@@ -251,7 +300,9 @@ def test_search_filters(client, analysed):
     assert client.get(url, params={"q": "parking shops"}).json()["total"] == 1  # every word must match
     assert client.get(url, params={"stance": "Oppose"}).json()["total"] == 3
     assert client.get(url, params={"stance": "pending"}).json()["total"] == 0
-    assert client.get(url, params={"sentiment": "Positive"}).json()["total"] == 3
+    assert client.get(url, params={"sentiment": "Positive"}).json()["total"] == 2
+    neutral = client.get(url, params={"sentiment": "Neutral"}).json()
+    assert neutral["total"] == 1 and neutral["items"][0]["id"] == cs[5].id
     assert client.get(url, params={"provisional": "false"}).json()["total"] == 0
     gid = svc.group_memberships(db, p.id)[cs[1].id]
     rows = client.get(url, params={"group_id": gid}).json()["items"]
