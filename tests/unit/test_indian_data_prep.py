@@ -1,5 +1,5 @@
 """Indian data preparation: deduplication, provenance, annotation schema/validator, tweet split
-leakage, and the clearance-gated text materialiser. Synthetic fixtures only."""
+leakage, and the steward-gated text materialiser. Synthetic fixtures only."""
 import json
 from pathlib import Path
 
@@ -129,7 +129,19 @@ def _row(**kw):
 
 
 @pytest.mark.parametrize("row,expect", [
-    (_row(stance="Support", confidence="3", needs_review="no", annotator_id="annotator_A", stance_target="metro"), None),
+    (_row(stance="Support", confidence="3", needs_review="no", annotator_id="annotator_A", stance_target="metro",
+          rationale="explicit welcome of the metro plan"), None),
+    # codebook v2 post-pilot revision: a rationale is required for every label, Support and Neutral included
+    (_row(stance="Support", confidence="3", needs_review="no", annotator_id="annotator_A", stance_target="metro"),
+     "rationale"),
+    (_row(stance="Neutral", confidence="2", needs_review="no", annotator_id="a", stance_target="x"), "rationale"),
+    # a LANGUAGE deferral (no stance, no exclusion) is valid, but only with that reason and without a confidence
+    (_row(needs_review="yes", needs_review_reason="LANGUAGE", annotator_id="a", rationale="cannot read Tamil script"),
+     None),
+    (_row(needs_review="yes", needs_review_reason="LANGUAGE", confidence="2", annotator_id="a",
+          rationale="cannot read Tamil script"), "deferral"),
+    (_row(needs_review="yes", needs_review_reason="BORDERLINE", annotator_id="a", rationale="no idea what to do"),
+     "exactly one"),
     (_row(stance="Mixed", confidence="2", needs_review="no", annotator_id="a", stance_target="x"), "Mixed"),
     (_row(stance="positive", confidence="2", needs_review="no", annotator_id="a", stance_target="x"), "sentiment"),
     (_row(stance="Unclear", confidence="1", needs_review="no", annotator_id="a", stance_target="x",
@@ -190,68 +202,40 @@ def test_original_selection_is_deterministic(source_root):
     assert a.tweet_row_id.tolist() == b.tweet_row_id.tolist()
 
 
-# ---- clearance-gated text materialiser ---------------------------------------
+# ---- steward-gated text materialiser -----------------------------------------
 
 TEMPLATE = Path(__file__).resolve().parents[2] / "docs" / "annotation" / "CLEARANCE_RECORD_TEMPLATE.json"
-# Synthetic test records only: these values describe no real decision.
-FAKE = {"status": "CLEARED", "source": "mygov", "permitted_activities": ["internal_annotation"],
-        "decided_by": "Synthetic Test Office", "decision_date": "2000-01-01", "evidence_reference": "synthetic test record"}
 
 
-def _records(tmp_path, **override):
-    paths = []
-    for name, dtype in (("rights.json", "rights_permission"), ("ethics.json", "ethics_exemption")):
-        p = tmp_path / name
-        p.write_text(json.dumps({**FAKE, "decision_type": dtype, **override.get(dtype, {})}), encoding="utf-8")
-        paths.append(p)
-    return paths
+def _steward_file(path, ids, text="Synthetic reviewed text {i} contact a@b.org"):
+    pd.DataFrame({"item_id": ids, "redacted_text": [text.format(i=i) for i in range(len(ids))]}).to_csv(path, index=False)
+    return path
 
 
-def test_repository_template_is_refused(source_root, tmp_path):
-    out = _mygov_batch(source_root, tmp_path)
-    with pytest.raises(materialize_text.ClearanceError):
-        materialize_text.materialize(out / "mygov_batch_v2_annotator_A.csv", [TEMPLATE, TEMPLATE], tmp_path / "m", source_root)
+def test_repository_template_records_no_decision():
     tmpl = json.loads(TEMPLATE.read_text(encoding="utf-8"))
     assert tmpl["status"] == "NOT_CLEARED" and not tmpl["decided_by"] and not tmpl["evidence_reference"]
 
 
-@pytest.mark.parametrize("keep", ["rights_permission", "ethics_exemption"])
-def test_materialiser_requires_both_rights_and_ethics_records(source_root, tmp_path, keep):
-    out = _mygov_batch(source_root, tmp_path)
-    rights, ethics = _records(tmp_path)
-    only = rights if keep == "rights_permission" else ethics
-    with pytest.raises(materialize_text.ClearanceError, match="ethics" if keep == "rights_permission" else "rights_permission"):
-        materialize_text.materialize(out / "mygov_batch_v2_annotator_A.csv", [only], tmp_path / "m", source_root)
-
-
-def test_materialiser_refuses_uncleared_ethics_or_unknown_type(source_root, tmp_path):
-    out = _mygov_batch(source_root, tmp_path)
-    paths = _records(tmp_path, ethics_exemption={"status": "PENDING"})
-    with pytest.raises(materialize_text.ClearanceError, match="not CLEARED"):
-        materialize_text.materialize(out / "mygov_batch_v2_annotator_A.csv", paths, tmp_path / "m", source_root)
-    paths = _records(tmp_path, rights_permission={"decision_type": "self_declared"})
-    with pytest.raises(materialize_text.ClearanceError, match="decision_type"):
-        materialize_text.materialize(out / "mygov_batch_v2_annotator_A.csv", paths, tmp_path / "m", source_root)
-
-
-def test_materialiser_refuses_placeholder_and_non_ignored_dir(source_root, tmp_path):
-    out = _mygov_batch(source_root, tmp_path)
-    paths = _records(tmp_path, rights_permission={"decided_by": "TODO"})
-    with pytest.raises(materialize_text.ClearanceError, match="placeholder"):
-        materialize_text.materialize(out / "mygov_batch_v2_annotator_A.csv", paths, tmp_path / "m", source_root)
-    with pytest.raises(materialize_text.ClearanceError, match="gitignored"):
-        materialize_text.materialize(out / "mygov_batch_v2_annotator_A.csv", _records(tmp_path), tmp_path / "m", source_root)
-
-
-def test_materialiser_redacts_and_withholds_manual_items(source_root, tmp_path, monkeypatch):
+def test_materialiser_needs_no_clearance_record_and_records_none(source_root, tmp_path, monkeypatch):
     out = _mygov_batch(source_root, tmp_path)
     monkeypatch.setattr(materialize_text, "is_gitignored", lambda p: True)
-    s = materialize_text.materialize(out / "mygov_batch_v2_annotator_A.csv", _records(tmp_path), tmp_path / "m", source_root)
-    df = pd.read_csv(tmp_path / "m" / "mygov_batch_v2_annotator_A_with_text.csv", dtype=str, keep_default_na=False)
-    joined = " ".join(df.display_text)
-    assert "someone@example.org" not in joined and "[EMAIL]" in joined
-    assert s["text_status"]["WITHHELD_PENDING_STEWARD_REDACTION"] == 1
-    assert "Ravi" not in joined
+    sheet = out / "mygov_batch_v2_annotator_A.csv"
+    ids = pd.read_csv(sheet, dtype=str, keep_default_na=False).item_id.tolist()
+    s = materialize_text.materialize(sheet, tmp_path / "m", source_root, _steward_file(tmp_path / "st.csv", ids))
+    assert s["items"] == len(ids)
+    man = json.loads((tmp_path / "m" / "manifest.json").read_text(encoding="utf-8"))
+    assert "clearances" not in man and set(man["inputs"]) == {"sheet", "steward_redactions"}
+    assert man["do_not_share"] is True
+
+
+def test_materialiser_refuses_non_ignored_dir(source_root, tmp_path):
+    out = _mygov_batch(source_root, tmp_path)
+    sheet = out / "mygov_batch_v2_annotator_A.csv"
+    ids = pd.read_csv(sheet, dtype=str, keep_default_na=False).item_id.tolist()
+    with pytest.raises(materialize_text.MaterializeError, match="gitignored"):
+        materialize_text.materialize(sheet, tmp_path / "m", source_root, _steward_file(tmp_path / "st.csv", ids))
+    assert not (tmp_path / "m").exists()
 
 
 RECORD = TEMPLATE.parent / "CLEARANCE_RECORD.json"
@@ -275,34 +259,24 @@ def test_mygov_record_preserves_conditions_and_invents_no_metadata():
     assert "internal_annotation" in rec["permitted_activities"]
 
 
-def test_mygov_record_alone_or_with_ethics_cannot_unblock_text(source_root, tmp_path, monkeypatch):
+def test_mygov_text_requires_steward_text_for_every_item(source_root, tmp_path, monkeypatch):
     out = _mygov_batch(source_root, tmp_path)
     monkeypatch.setattr(materialize_text, "is_gitignored", lambda p: True)
     sheet = out / "mygov_batch_v2_annotator_A.csv"
-    with pytest.raises(materialize_text.ClearanceError):
-        materialize_text.materialize(sheet, [RECORD], tmp_path / "m", source_root)
-    _, ethics = _records(tmp_path)   # even with a (synthetic) ethics record, the missing email date blocks it
-    with pytest.raises(materialize_text.ClearanceError, match="decision_date"):
-        materialize_text.materialize(sheet, [RECORD, ethics], tmp_path / "m", source_root)
-
-
-def test_full_identifier_review_requires_steward_text_for_every_item(source_root, tmp_path, monkeypatch):
-    out = _mygov_batch(source_root, tmp_path)
-    monkeypatch.setattr(materialize_text, "is_gitignored", lambda p: True)
-    sheet = out / "mygov_batch_v2_annotator_A.csv"
-    paths = _records(tmp_path, rights_permission={"full_identifier_review_required": True})
     ids = pd.read_csv(sheet, dtype=str, keep_default_na=False).item_id.tolist()
-    partial = tmp_path / "partial.csv"
-    pd.DataFrame({"item_id": ids[:1], "redacted_text": ["Synthetic reviewed text."]}).to_csv(partial, index=False)
-    with pytest.raises(materialize_text.ClearanceError, match="identifiers before annotation"):
-        materialize_text.materialize(sheet, paths, tmp_path / "m", source_root, partial)
-    full = tmp_path / "full.csv"
-    pd.DataFrame({"item_id": ids, "redacted_text": [f"Synthetic reviewed text {i} contact a@b.org" for i in range(len(ids))]}
-                 ).to_csv(full, index=False)
-    s = materialize_text.materialize(sheet, paths, tmp_path / "m2", source_root, full)
+    with pytest.raises(materialize_text.MaterializeError, match="identifiers .*before annotation"):
+        materialize_text.materialize(sheet, tmp_path / "m", source_root)                   # no steward file at all
+    partial = _steward_file(tmp_path / "partial.csv", ids[:1], "Synthetic reviewed text.")
+    with pytest.raises(materialize_text.MaterializeError, match=f"1/{len(ids)} selected items"):
+        materialize_text.materialize(sheet, tmp_path / "m", source_root, partial)
+    assert not (tmp_path / "m").exists()
+    s = materialize_text.materialize(sheet, tmp_path / "m2", source_root, _steward_file(tmp_path / "full.csv", ids))
     df = pd.read_csv(tmp_path / "m2" / "mygov_batch_v2_annotator_A_with_text.csv", dtype=str, keep_default_na=False)
+    joined = " ".join(df.display_text)
     assert s["items"] == len(ids) and "WITHHELD_PENDING_STEWARD_REDACTION" not in s["text_status"]
-    assert all("steward_reviewed" in a for a in df.redaction_applied) and "a@b.org" not in " ".join(df.display_text)
+    assert all("steward_reviewed" in a for a in df.redaction_applied)
+    assert "a@b.org" not in joined and "[EMAIL]" in joined             # regex redaction still applied to steward text
+    assert "someone@example.org" not in joined and "Ravi" not in joined and "harmful" not in joined   # no raw text
 
 
 # ---- pilot-only materialisation (MyGov pilot_50) -----------------------------
@@ -314,17 +288,16 @@ def _pilot_setup(source_root, tmp_path, monkeypatch):
     df = pd.read_csv(sheet, dtype=str, keep_default_na=False)
     pilot = df[df.legacy_annotation_batch == "pilot_50"].item_id.tolist()
     main = df[df.legacy_annotation_batch == "main"].item_id.tolist()
-    paths = _records(tmp_path, rights_permission={"full_identifier_review_required": True})
     steward = tmp_path / "steward.csv"
     pd.DataFrame({"item_id": pilot, "redacted_text": [
         f"Synthetic reviewed pilot text {i}; reach [NAME] at x@y.org" for i in range(len(pilot))]}).to_csv(steward, index=False)
-    return out, sheet, pilot, main, paths, steward
+    return out, sheet, pilot, main, steward
 
 
 def test_pilot_subset_requires_review_only_of_pilot_items(source_root, tmp_path, monkeypatch):
-    out, sheet, pilot, main, paths, steward = _pilot_setup(source_root, tmp_path, monkeypatch)
+    out, sheet, pilot, main, steward = _pilot_setup(source_root, tmp_path, monkeypatch)
     assert pilot and main                      # main items exist and are NOT reviewed
-    s = materialize_text.materialize(sheet, paths, tmp_path / "m", source_root, steward, subset="pilot_50")
+    s = materialize_text.materialize(sheet, tmp_path / "m", source_root, steward, subset="pilot_50")
     assert s["items"] == len(pilot) and s["subset"] == "pilot_50" and s["sheet_items"] == len(pilot) + len(main)
     assert s["steward_reviewed_items"] == len(pilot) and s["annotation_started"] is False
     files = sorted(p.name for p in (tmp_path / "m").iterdir())
@@ -340,48 +313,45 @@ def test_pilot_subset_requires_review_only_of_pilot_items(source_root, tmp_path,
 
 
 def test_pilot_subset_refuses_when_any_pilot_item_unreviewed(source_root, tmp_path, monkeypatch):
-    out, sheet, pilot, main, paths, _ = _pilot_setup(source_root, tmp_path, monkeypatch)
+    out, sheet, pilot, main, _ = _pilot_setup(source_root, tmp_path, monkeypatch)
     cases = [{"item_id": main, "redacted_text": ["Synthetic main text"] * len(main)},     # only non-pilot reviewed
              {"item_id": pilot, "redacted_text": [" "] * len(pilot)}]                   # blank counts as unreviewed
     for i, rows in enumerate(cases):
         st = tmp_path / f"st{i}.csv"
         pd.DataFrame(rows).to_csv(st, index=False)
-        with pytest.raises(materialize_text.ClearanceError, match=f"0/{len(pilot)} selected items"):
-            materialize_text.materialize(sheet, paths, tmp_path / "m", source_root, st, subset="pilot_50")
-    with pytest.raises(materialize_text.ClearanceError, match="selected items"):
-        materialize_text.materialize(sheet, paths, tmp_path / "m", source_root, None, subset="pilot_50")
+        with pytest.raises(materialize_text.MaterializeError, match=f"0/{len(pilot)} selected items"):
+            materialize_text.materialize(sheet, tmp_path / "m", source_root, st, subset="pilot_50")
+    with pytest.raises(materialize_text.MaterializeError, match="selected items"):
+        materialize_text.materialize(sheet, tmp_path / "m", source_root, None, subset="pilot_50")
     assert not (tmp_path / "m").exists()
 
 
 def test_pilot_steward_rows_for_main_items_are_ignored_not_written(source_root, tmp_path, monkeypatch):
-    out, sheet, pilot, main, paths, _ = _pilot_setup(source_root, tmp_path, monkeypatch)
+    out, sheet, pilot, main, _ = _pilot_setup(source_root, tmp_path, monkeypatch)
     st = tmp_path / "both.csv"
     pd.DataFrame({"item_id": pilot + main[:1],
                   "redacted_text": ["Synthetic pilot text"] * len(pilot) + ["SECRET MAIN TEXT"]}).to_csv(st, index=False)
-    s = materialize_text.materialize(sheet, paths, tmp_path / "m", source_root, st, subset="pilot_50")
+    s = materialize_text.materialize(sheet, tmp_path / "m", source_root, st, subset="pilot_50")
     body = (tmp_path / "m" / "mygov_batch_v2_annotator_A_pilot_50_with_text.csv").read_text(encoding="utf-8")
     assert "SECRET MAIN TEXT" not in body and s["steward_reviewed_items"] == len(pilot)
 
 
 def test_unknown_subset_is_refused(source_root, tmp_path, monkeypatch):
-    out, sheet, pilot, main, paths, steward = _pilot_setup(source_root, tmp_path, monkeypatch)
-    with pytest.raises(materialize_text.ClearanceError, match="not found"):
-        materialize_text.materialize(sheet, paths, tmp_path / "m", source_root, steward, subset="pilot_200")
+    out, sheet, pilot, main, steward = _pilot_setup(source_root, tmp_path, monkeypatch)
+    with pytest.raises(materialize_text.MaterializeError, match="not found"):
+        materialize_text.materialize(sheet, tmp_path / "m", source_root, steward, subset="pilot_200")
 
 
-def test_pilot_still_needs_both_real_records(source_root, tmp_path, monkeypatch):
-    out, sheet, pilot, main, paths, steward = _pilot_setup(source_root, tmp_path, monkeypatch)
-    rights, ethics = paths
-    with pytest.raises(materialize_text.ClearanceError, match="ethics"):
-        materialize_text.materialize(sheet, [rights], tmp_path / "m", source_root, steward, subset="pilot_50")
-    with pytest.raises(materialize_text.ClearanceError, match="decision_date"):   # repo MyGov record: date NOT_SUPPLIED
-        materialize_text.materialize(sheet, [RECORD, ethics], tmp_path / "m", source_root, steward, subset="pilot_50")
-    with pytest.raises(materialize_text.ClearanceError):
-        materialize_text.materialize(sheet, [TEMPLATE, TEMPLATE], tmp_path / "m", source_root, steward, subset="pilot_50")
-    rc = materialize_text.main(["--sheet", str(sheet), "--clearance", str(RECORD), "--clearance", str(ethics),
-                                "--out-dir", str(tmp_path / "m"), "--subset", "pilot_50",
-                                "--steward-redactions", str(steward), "--source-root", str(source_root)])
-    assert rc == 2 and not (tmp_path / "m").exists()
+def test_cli_materialises_without_clearance_arguments(source_root, tmp_path, monkeypatch):
+    out, sheet, pilot, main, steward = _pilot_setup(source_root, tmp_path, monkeypatch)
+    common = ["--sheet", str(sheet), "--subset", "pilot_50", "--source-root", str(source_root)]
+    with pytest.raises(SystemExit):                                   # the removed option is no longer accepted
+        materialize_text.main(common + ["--clearance", str(RECORD), "--out-dir", str(tmp_path / "m0"),
+                                        "--steward-redactions", str(steward)])
+    assert materialize_text.main(common + ["--out-dir", str(tmp_path / "m1")]) == 2   # no steward text: refused
+    assert not (tmp_path / "m1").exists()
+    assert materialize_text.main(common + ["--out-dir", str(tmp_path / "m2"), "--steward-redactions", str(steward)]) == 0
+    assert (tmp_path / "m2" / "mygov_batch_v2_annotator_A_pilot_50_with_text.csv").exists()
 
 
 @pytest.mark.parametrize("bad,match", [
@@ -392,7 +362,7 @@ def test_pilot_still_needs_both_real_records(source_root, tmp_path, monkeypatch)
     ("nocol", "must have columns"),
 ])
 def test_steward_file_safeguards(source_root, tmp_path, monkeypatch, bad, match):
-    out, sheet, pilot, main, paths, _ = _pilot_setup(source_root, tmp_path, monkeypatch)
+    out, sheet, pilot, main, _ = _pilot_setup(source_root, tmp_path, monkeypatch)
     n = len(pilot)
     rows = {"item_id": list(pilot), "redacted_text": ["Synthetic reviewed text"] * n}
     if bad == "label_column":
@@ -407,37 +377,37 @@ def test_steward_file_safeguards(source_root, tmp_path, monkeypatch, bad, match)
         rows = {"item_id": pilot, "text": ["t"] * n}
     st = tmp_path / "bad.csv"
     pd.DataFrame(rows).to_csv(st, index=False)
-    with pytest.raises(materialize_text.ClearanceError, match=match):
-        materialize_text.materialize(sheet, paths, tmp_path / "m", source_root, st, subset="pilot_50")
+    with pytest.raises(materialize_text.MaterializeError, match=match):
+        materialize_text.materialize(sheet, tmp_path / "m", source_root, st, subset="pilot_50")
     assert not (tmp_path / "m").exists()
 
 
 def test_placeholder_name_token_is_accepted_in_steward_text(source_root, tmp_path, monkeypatch):
-    out, sheet, pilot, main, paths, _ = _pilot_setup(source_root, tmp_path, monkeypatch)
+    out, sheet, pilot, main, _ = _pilot_setup(source_root, tmp_path, monkeypatch)
     st = tmp_path / "ok.csv"
     pd.DataFrame({"item_id": pilot, "redacted_text": ["Good idea. Regards, [NAME]"] * len(pilot)}).to_csv(st, index=False)
-    s = materialize_text.materialize(sheet, paths, tmp_path / "m", source_root, st, subset="pilot_50")
+    s = materialize_text.materialize(sheet, tmp_path / "m", source_root, st, subset="pilot_50")
     assert s["items"] == len(pilot)
 
 
 def test_pre_labelled_sheet_is_refused(source_root, tmp_path, monkeypatch):
-    out, sheet, pilot, main, paths, steward = _pilot_setup(source_root, tmp_path, monkeypatch)
+    out, sheet, pilot, main, steward = _pilot_setup(source_root, tmp_path, monkeypatch)
     df = pd.read_csv(sheet, dtype=str, keep_default_na=False)
     df.loc[df.legacy_annotation_batch == "main", "stance"] = "Oppose"   # even a label outside the pilot
     labelled = tmp_path / "mygov_batch_v2_annotator_B.csv"
     df.to_csv(labelled, index=False)
-    with pytest.raises(materialize_text.ClearanceError, match="already carries labels"):
-        materialize_text.materialize(labelled, paths, tmp_path / "m", source_root, steward, subset="pilot_50")
+    with pytest.raises(materialize_text.MaterializeError, match="already carries labels"):
+        materialize_text.materialize(labelled, tmp_path / "m", source_root, steward, subset="pilot_50")
 
 
 def test_annotator_sheets_are_materialised_independently(source_root, tmp_path, monkeypatch):
-    out, sheet_a, pilot, main, paths, steward = _pilot_setup(source_root, tmp_path, monkeypatch)
+    out, sheet_a, pilot, main, steward = _pilot_setup(source_root, tmp_path, monkeypatch)
     sheet_b = out / "mygov_batch_v2_annotator_B.csv"
     before = {p.name: p.read_bytes() for p in out.iterdir()}
-    sa = materialize_text.materialize(sheet_a, paths, tmp_path / "pilot_A", source_root, steward, subset="pilot_50")
+    sa = materialize_text.materialize(sheet_a, tmp_path / "pilot_A", source_root, steward, subset="pilot_50")
     with pytest.raises(FileExistsError):    # B can never be written into A's folder
-        materialize_text.materialize(sheet_b, paths, tmp_path / "pilot_A", source_root, steward, subset="pilot_50")
-    sb = materialize_text.materialize(sheet_b, paths, tmp_path / "pilot_B", source_root, steward, subset="pilot_50")
+        materialize_text.materialize(sheet_b, tmp_path / "pilot_A", source_root, steward, subset="pilot_50")
+    sb = materialize_text.materialize(sheet_b, tmp_path / "pilot_B", source_root, steward, subset="pilot_50")
     assert (sa["annotator_sheet"], sb["annotator_sheet"]) == ("A", "B")
     assert [p.name for p in (tmp_path / "pilot_A").glob("*.csv")] == ["mygov_batch_v2_annotator_A_pilot_50_with_text.csv"]
     assert [p.name for p in (tmp_path / "pilot_B").glob("*.csv")] == ["mygov_batch_v2_annotator_B_pilot_50_with_text.csv"]

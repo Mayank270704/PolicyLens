@@ -20,7 +20,7 @@ from ml.indian_stance.common import (AADHAAR_RE, EMAIL_RE, MENTION_RE, PAN_RE, P
 
 PII_PATTERNS = {"email": EMAIL_RE, "phone_like": PHONE_RE, "aadhaar_like_12_digits": AADHAAR_RE, "pan_like": PAN_RE,
                 "url": URL_RE, "signoff_or_on_behalf_of": SIGNOFF_RE}
-# Proposed handling per category; applied only when text is materialised after clearance.
+# Proposed handling per category; applied only when text is materialised.
 REDACTION_MODE = {"email": "AUTO_TYPED_PLACEHOLDER", "phone_like": "AUTO_TYPED_PLACEHOLDER",
                   "aadhaar_like_12_digits": "AUTO_TYPED_PLACEHOLDER", "pan_like": "AUTO_TYPED_PLACEHOLDER",
                   "url": "AUTO_PLACEHOLDER", "signoff_or_on_behalf_of": "MANUAL_REVIEW"}
