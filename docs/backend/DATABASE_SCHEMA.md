@@ -49,7 +49,7 @@ see `research/methodology/RESEARCH_QUESTIONS_AND_HYPOTHESES.md` RQ4.
 ## Why SQLite now, PostgreSQL later
 
 SQLite requires no separate server process — appropriate for local,
-CPU-only, 8 GB RAM development with no paid infrastructure. Every model
+16 GB RAM, CPU-baseline development (GPU optional) with no paid infrastructure. Every model
 uses SQLAlchemy's generic column types (`JSON`, `DateTime`, portable
 `Enum` via `str_enum()` in `models/base.py`) specifically so the same
 model code works unchanged against PostgreSQL once that becomes

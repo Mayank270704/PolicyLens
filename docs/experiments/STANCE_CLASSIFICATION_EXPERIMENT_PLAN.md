@@ -161,8 +161,8 @@ Hardware feasibility for every experiment below is assessed in
   given how easy it is to overfit a large model to a few hundred examples.
 - **Memory requirements:** 2–4+ GB during training (model + optimizer
   states + gradients), the largest footprint of any experiment in this
-  plan, and the one most likely to be genuinely tight on an 8 GB machine
-  alongside normal desktop usage.
+  plan, and the one to watch on the 16 GB, CPU-baseline development
+  machine alongside normal desktop usage.
 - **CPU feasibility:** technically possible, slow — see
   `HARDWARE_FEASIBILITY_REPORT.md` for why this is "yes, but not
   recommended yet" rather than a clean "yes."

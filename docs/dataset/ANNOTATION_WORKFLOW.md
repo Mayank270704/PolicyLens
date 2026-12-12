@@ -61,8 +61,8 @@ never block annotation.
 ## Design choices worth knowing
 
 - **Everything is a flat CSV plus small JSON state files.** No database, no
-  server, no network calls — matches the "no cloud APIs, CPU-only 8 GB
-  laptop" constraint and keeps every artifact diffable and git-friendly.
+  server, no network calls — matches the "no cloud APIs, 16 GB laptop with CPU
+  as the baseline" constraint and keeps every artifact diffable and git-friendly.
 - **All writes are atomic** (`schema.write_rows_atomic`: write to a `.tmp`
   file, then `os.replace`). A crash mid-save can never corrupt the batch
   CSV into a half-written state.

@@ -162,6 +162,7 @@ workstream.
 - Python is the primary ML language.
 - Developed primarily on Windows, with CPU execution as the baseline and
   optional GPU acceleration where available.
-- Local development machine has 8 GB RAM; dependencies and models are chosen
-  to respect that constraint.
+- Local development machine has 16 GB RAM, with CPU execution as the baseline and
+  optional GPU acceleration; dependencies and models are chosen to respect that
+  constraint.
 - Prefer free and open-source tools; avoid unnecessary dependencies.

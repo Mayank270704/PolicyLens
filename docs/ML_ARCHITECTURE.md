@@ -11,7 +11,7 @@ This is **stance, not sentiment**. An angry comment can support the proposal, an
 
 **Scope:**
 - **Data:** MyGov comments on one consultation, the 2016 draft "Government Open Data Use License – India". 541 de-duplicated items, so this is not "Indian public opinion".
-- **Machine:** CPU only, 8 GB RAM, scikit-learn TF-IDF models. No GPU, transformers or paid APIs.
+- **Machine:** 16 GB RAM, CPU as the baseline with optional GPU; scikit-learn TF-IDF models. No transformers or paid APIs in this pipeline.
 - **No user interface.** This is a pipeline of command-line modules.
 
 ## 1. Data flow

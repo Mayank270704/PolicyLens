@@ -56,8 +56,8 @@
   (SBERT embeddings -> UMAP where justified -> HDBSCAN primary / K-Means
   comparison -> noise handling -> representative-comment summaries,
   deliberately independent of stance labels). Hardware feasibility
-  (8.24 GB RAM, 12 CPU cores, no GPU, all needed packages already
-  installed) is assessed in
+  (8.24 GB RAM at the time, since upgraded to 16 GB; 12 CPU cores, no GPU, all
+  needed packages already installed) is assessed in
   [`docs/experiments/HARDWARE_FEASIBILITY_REPORT.md`](docs/experiments/HARDWARE_FEASIBILITY_REPORT.md),
   the full ordered sequence with go/no-go gates in
   [`docs/experiments/ML_EXPERIMENT_ROADMAP.md`](docs/experiments/ML_EXPERIMENT_ROADMAP.md),

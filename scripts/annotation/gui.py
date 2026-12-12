@@ -1,7 +1,7 @@
 """Task 3 — lightweight local annotation interface.
 
 A single-file Tkinter app (stdlib only -- no new dependencies, no cloud
-APIs, fine for a CPU-only 8 GB laptop). Shows one comment at a time with
+APIs, fine for a 16 GB laptop on CPU alone). Shows one comment at a time with
 its policy context/section, lets the annotator pick a stance OR an
 exclusion code (mutually exclusive), a confidence level, and free-text
 notes, then saves to the batch CSV atomically.

@@ -2,7 +2,7 @@
 
 `scripts/annotation/gui.py` is a single-file Tkinter application (Python
 standard library only — nothing new to install, no network access, fine on
-a CPU-only 8 GB Windows laptop).
+a 16 GB Windows laptop on CPU alone).
 
 ## Launching
 
