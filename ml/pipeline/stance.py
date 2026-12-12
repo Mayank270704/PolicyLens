@@ -185,9 +185,16 @@ def load_stance_classifier(kind: str | None = None, target: str | None = None, a
     raise ValueError(f"unknown stance model {kind!r}; use 'tfidf' or 'zeroshot'")
 
 
-# Decided by ml/pipeline/evaluate_stance_pilot.py: zero-shot becomes the default only if it
-# beats (strictly) the majority-class baseline on the MyGov pilot items both annotators agree on.
-# Result 2026-12-12, n=36 agreed items: zero-shot accuracy 0.583 = majority baseline 0.583
-# (tf-idf 0.417), so the default stays tf-idf. Zero-shot agrees better with both annotators
-# (kappa 0.25 vs 0.06/0.16) and is available with --stance-model zeroshot.
+# Default stance model, except for the MyGov demo (scripts/run_demo.py --mygov), which uses
+# "zeroshot". Evidence from ml/pipeline/evaluate_stance_pilot.py on the 49 MyGov pilot items
+# (2026-12-12):
+#   - zero-shot agrees better with both annotators: Cohen's kappa 0.248 vs A and 0.249 vs B,
+#     against 0.059 and 0.159 for tf-idf; on the 36 items A and B agree on, kappa 0.341 vs 0.117;
+#   - it is multilingual, so it labels the Devanagari comments: of the 14 in the MyGov set,
+#     tf-idf labels all 14 Unclear, zero-shot gives 9 Support / 5 Neutral (not yet checked
+#     against human labels);
+#   - but its accuracy on the agreed items only TIES the always-Support baseline (0.583 each;
+#     tf-idf 0.417), and it never predicted Oppose there. With n=36 this is weak evidence.
+# Either way its output is PROVISIONAL, like tf-idf's. tf-idf stays the default elsewhere: it
+# needs no 560 MB download, and the synthetic demo is English only.
 DEFAULT_STANCE_MODEL = "tfidf"
