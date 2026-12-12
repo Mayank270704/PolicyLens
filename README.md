@@ -79,6 +79,7 @@ Useful options:
 | `--offline` | Never download a model; a step whose model is not cached is skipped and shown as unavailable. |
 | `--skip-analysis` | Start the servers with whatever is already stored. |
 | `--csv FILE --title "..."` | Load your own comments (`original_text`, `source_dataset`, `source_record_id`, optional `language`) as a new policy. |
+| `--mygov [--mygov-root DIR]` | Load the real MyGov GODL consultation comments instead of the synthetic CSV (see below). |
 | `--api-port`, `--ui-port`, `--no-browser` | Change ports, or do not open a browser. |
 
 **What the numbers mean (read before showing the demo):**
@@ -97,6 +98,23 @@ Useful options:
   back to K-Means with k ≈ √(n/2) (override with `POLICYLENS_CLUSTER_K`). Summaries are extractive: they quote the
   comments nearest each cluster's centre. Stance is never an input to clustering.
 - Comments flagged by the PII heuristic are shown redacted.
+
+**Real data: MyGov GODL consultation (local use only).**
+`python scripts/run_demo.py --mygov` loads the public comments from the 2016 MyGov consultation on the draft
+Government Open Data Use License – India. It reads `processed/mygov_comments_clean.csv` from the Indian source root
+(`--mygov-root`, or `POLICYLENS_INDIAN_SOURCE_ROOT`) and writes to a separate database,
+`backend/policylens_mygov.db`, which is git-ignored. MyGov allowed non-commercial academic research under conditions
+([`docs/annotation/MYGOV_PERMISSION_CLEARANCE.md`](docs/annotation/MYGOV_PERMISSION_CLEARANCE.md)), so the loader:
+
+- reads only the comment ID and text (the clean file has no usernames);
+- redacts emails, phone numbers, URLs and ID-like numbers;
+- leaves out the 14 comments flagged for a named sign-off or mention, because names in running text cannot be removed
+  automatically (other names may still appear);
+- shows the MyGov/NIC attribution and non-endorsement notice on the policy.
+
+Keep it local: publish aggregate figures only, and do not share comment text, screenshots of comment views, or the
+database. For this data set, `POLICYLENS_EMBEDDING_MODEL=sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2`
+groups the Hindi (Devanagari) comments by topic instead of putting them all in one cluster of their own.
 
 To run the pieces separately against your own database:
 

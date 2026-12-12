@@ -12,13 +12,17 @@ What it does:
      run downloads the pretrained sentiment model (~500 MB) unless --offline.
   4. Starts the FastAPI API and the Streamlit dashboard, and stops both on Ctrl+C.
 
-Options: --reset (rebuild the demo DB), --skip-analysis, --offline,
+Real data: --mygov loads the MyGov GODL consultation comments from your local
+Indian source root instead of the synthetic CSV, into its own database
+(backend/policylens_mygov.db). LOCAL USE ONLY -- see ml/pipeline/sources.py
+and docs/annotation/MYGOV_PERMISSION_CLEARANCE.md.
+
+Options: --reset (rebuild the selected database), --skip-analysis, --offline,
 --api-port, --ui-port, --no-browser. See README "Running the reviewer demo".
 """
 from __future__ import annotations
 
 import argparse
-import csv
 import os
 import socket
 import subprocess
@@ -30,6 +34,7 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DEMO_DB = REPO_ROOT / "backend" / "policylens_demo.db"
+MYGOV_DB = REPO_ROOT / "backend" / "policylens_mygov.db"  # real data stays out of the synthetic demo DB
 DEMO_CSV = REPO_ROOT / "data" / "sample" / "demo_policy_comments.csv"
 DEMO_TITLE = "Northvale Draft Active Travel Plan (synthetic demo)"
 DEMO_DESCRIPTION = (
@@ -58,8 +63,8 @@ def wait_for(url: str, timeout: float, proc: subprocess.Popen) -> bool:
     return False
 
 
-def seed(csv_path: Path, title: str) -> int:
-    """Create the demo policy and import comments if it does not exist yet.
+def seed(source) -> int:
+    """Create the policy and import its comments if it does not exist yet.
     Returns the policy id. Must run after DATABASE_URL is set."""
     from sqlalchemy import select
 
@@ -70,16 +75,15 @@ def seed(csv_path: Path, title: str) -> int:
     database.init_db()
     db = database.SessionLocal()
     try:
-        policy = db.execute(select(PolicyDocument).where(PolicyDocument.title == title)).scalars().first()
+        policy = db.execute(select(PolicyDocument).where(PolicyDocument.title == source.title)).scalars().first()
         if policy is not None:
-            print(f"[demo] using existing policy #{policy.id}: {title}")
+            print(f"[demo] using existing policy #{policy.id}: {source.title}")
             return policy.id
-        policy = PolicyDocument(title=title, description=DEMO_DESCRIPTION if csv_path == DEMO_CSV else None,
-                                jurisdiction="Fictional" if csv_path == DEMO_CSV else None)
+        policy = PolicyDocument(title=source.title, description=source.description,
+                                jurisdiction=source.jurisdiction, source_url=source.source_url)
         db.add(policy)
         db.commit()
-        with csv_path.open(newline="", encoding="utf-8-sig") as f:
-            report = import_comments_csv(db, policy.id, csv.DictReader(f), source_label=csv_path.name)
+        report = import_comments_csv(db, policy.id, source.rows, source_label=source.source_label)
         print(f"[demo] created policy #{policy.id}; imported {report.created_count} comment(s), "
               f"merged {report.incremented_count} duplicate(s), {report.error_count} error(s)")
         return policy.id
@@ -89,11 +93,18 @@ def seed(csv_path: Path, title: str) -> int:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--database-url", default=f"sqlite:///{DEMO_DB.as_posix()}")
-    ap.add_argument("--csv", type=Path, default=DEMO_CSV,
-                    help="comments CSV (original_text, source_dataset, source_record_id[, language])")
-    ap.add_argument("--title", default=None, help="policy title for --csv (default: the demo title)")
-    ap.add_argument("--reset", action="store_true", help="delete the demo database first")
+    ap.add_argument("--database-url", default=None,
+                    help="default: backend/policylens_demo.db, or backend/policylens_mygov.db with --mygov")
+    src = ap.add_mutually_exclusive_group()
+    src.add_argument("--csv", type=Path, default=None,
+                     help="comments CSV (original_text, source_dataset, source_record_id[, language])")
+    src.add_argument("--mygov", action="store_true",
+                     help="load the real MyGov GODL consultation comments (local use only) instead of the synthetic CSV")
+    ap.add_argument("--mygov-root", type=Path, default=None,
+                    help="Indian source root containing processed/mygov_comments_clean.csv "
+                         "(default: POLICYLENS_INDIAN_SOURCE_ROOT)")
+    ap.add_argument("--title", default=None, help="policy title for --csv (default: the file name)")
+    ap.add_argument("--reset", action="store_true", help="delete the selected default database first")
     ap.add_argument("--skip-analysis", action="store_true")
     ap.add_argument("--offline", action="store_true", help="never download models; skip steps whose model is not cached")
     ap.add_argument("--api-port", type=int, default=8000)
@@ -102,23 +113,41 @@ def main(argv=None) -> int:
     args = ap.parse_args(argv)
     sys.stdout.reconfigure(line_buffering=True)  # progress lines appear immediately even when redirected
 
+    default_db = MYGOV_DB if args.mygov else DEMO_DB
     if args.reset:
-        if args.database_url != f"sqlite:///{DEMO_DB.as_posix()}":
-            ap.error("--reset only deletes the default demo database")
-        DEMO_DB.unlink(missing_ok=True)
-        print(f"[demo] removed {DEMO_DB.relative_to(REPO_ROOT)}")
-    if not args.csv.is_file():
+        if args.database_url is not None:
+            ap.error("--reset only deletes the default database; drop --database-url")
+        default_db.unlink(missing_ok=True)
+        print(f"[demo] removed {default_db.relative_to(REPO_ROOT)}")
+    args.database_url = args.database_url or f"sqlite:///{default_db.as_posix()}"
+    if args.csv is not None and not args.csv.is_file():
         ap.error(f"CSV not found: {args.csv}")
     for port, flag in ((args.api_port, "--api-port"), (args.ui_port, "--ui-port")):
         if not port_free(port):
             ap.error(f"port {port} is already in use; pick another with {flag}")
 
     env = {**os.environ, "DATABASE_URL": args.database_url, "PYTHONPATH": str(REPO_ROOT),
-           "POLICYLENS_API_URL": f"http://127.0.0.1:{args.api_port}", "USE_TF": "0", "TRANSFORMERS_NO_TF": "1"}
+           "POLICYLENS_API_URL": f"http://127.0.0.1:{args.api_port}", "USE_TF": "0", "TRANSFORMERS_NO_TF": "1",
+           "DISABLE_SAFETENSORS_CONVERSION": "true"}
     os.environ.update({"DATABASE_URL": args.database_url})
     sys.path.insert(0, str(REPO_ROOT))
 
-    policy_id = seed(args.csv.resolve(), args.title or (DEMO_TITLE if args.csv == DEMO_CSV else args.csv.stem))
+    from ml.pipeline.sources import SourceNotFound, load_csv_source, load_mygov_source
+
+    if args.mygov:
+        try:
+            source = load_mygov_source(args.mygov_root)
+        except SourceNotFound as e:
+            ap.error(str(e))
+        st = source.stats
+        print(f"[demo] MyGov GODL comments: {st['loaded']} loaded, {st['excluded_signoff_or_mention']} left out "
+              f"(named sign-off / mention), {st['redacted']} with contact details redacted. LOCAL USE ONLY: "
+              "do not share comment text, screenshots or the database.")
+    elif args.csv is not None:
+        source = load_csv_source(args.csv, args.title or args.csv.stem)
+    else:
+        source = load_csv_source(DEMO_CSV, DEMO_TITLE, DEMO_DESCRIPTION, "Fictional")
+    policy_id = seed(source)
 
     if not args.skip_analysis:
         cmd = [sys.executable, "-m", "ml.pipeline.analyze_policy", "--policy-id", str(policy_id)]

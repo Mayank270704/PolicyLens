@@ -93,8 +93,12 @@ class TfidfSvdEmbeddingProvider(EmbeddingProvider):
 
 
 def load_embedding_provider(allow_download: bool = False) -> EmbeddingProvider:
+    """POLICYLENS_EMBEDDING_MODEL overrides the model, e.g.
+    sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2 for Hindi/Hinglish comments."""
+    import os
+
     try:
-        return MiniLMEmbeddingProvider(allow_download=allow_download)
+        return MiniLMEmbeddingProvider(os.environ.get("POLICYLENS_EMBEDDING_MODEL") or MINILM, allow_download=allow_download)
     except EmbeddingUnavailable as e:
         print(f"[embeddings] {e}\n[embeddings] falling back to TF-IDF + SVD vectors")
         return TfidfSvdEmbeddingProvider()

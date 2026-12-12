@@ -410,3 +410,67 @@ def test_api_client_drops_empty_filters_and_raises_on_error():
     assert s.calls == [("http://api/policies/3/review/comments", {"page": 1, "page_size": 25, "sentiment": "Positive"})]
     with pytest.raises(ApiError, match="Policy 3 not found"):
         PolicyLensClient("http://api", session=Session(Resp(404, {"error": {"message": "Policy 3 not found"}}))).overview(3)
+
+
+# ---- MyGov source loader (synthetic fixture files only) ---------------------------
+
+def _mygov_fixture(root):
+    import csv as _csv
+
+    proc = root / "processed"
+    proc.mkdir(parents=True)
+    rows = [
+        ("1001", "I support the open licence for all datasets.", "Latin"),
+        ("1002", "Write to me at someone@example.com or call 9876543210.", "Latin"),
+        ("1003", "Clause 4 needs clarity. Regards, Synthetic Person", "Latin"),
+        ("1004", "मुझे यह लाइसेंस पसंद है", "Devanagari"),
+        ("1005", "   ", "Latin"),
+    ]
+    with (proc / "mygov_comments_clean.csv").open("w", newline="", encoding="utf-8") as f:
+        w = _csv.writer(f)
+        w.writerow(["comment_id", "comment_text", "script_detected", "consultation_archive_url", "username"])
+        for cid, text, script in rows:
+            w.writerow([cid, text, script, "https://archive.example/godl", "should_never_be_read"])
+    with (proc / "mygov_pii_review_flags.csv").open("w", newline="", encoding="utf-8") as f:
+        w = _csv.writer(f)
+        w.writerow(["comment_id", "email", "signoff_or_on_behalf_of", "at_mention", "any_flag"])
+        w.writerows([["1001", "False", "False", "False", "False"], ["1002", "True", "False", "False", "True"],
+                     ["1003", "False", "True", "False", "True"], ["1004", "False", "False", "False", "False"],
+                     ["1005", "False", "False", "False", "False"]])
+
+
+def test_mygov_loader_redacts_excludes_and_attributes(tmp_path):
+    from ml.pipeline.sources import MYGOV_SOURCE_DATASET, load_mygov_source
+
+    _mygov_fixture(tmp_path)
+    src = load_mygov_source(tmp_path)
+    ids = [r["source_record_id"] for r in src.rows]
+    assert ids == ["1001", "1002", "1004"]  # sign-off item and blank text left out
+    assert src.stats["excluded_signoff_or_mention"] == 1 and src.stats["skipped_blank"] == 1
+    contact = next(r for r in src.rows if r["source_record_id"] == "1002")["original_text"]
+    assert "someone@example.com" not in contact and "9876543210" not in contact and "[EMAIL]" in contact
+    assert src.stats["redacted"] == 1
+    assert all(set(r) == {"original_text", "source_dataset", "source_record_id", "language"} for r in src.rows)
+    assert not any("should_never_be_read" in v for r in src.rows for v in r.values())  # usernames never loaded
+    assert {r["source_dataset"] for r in src.rows} == {MYGOV_SOURCE_DATASET}
+    assert src.rows[2]["language"] == "script:devanagari"
+    assert "MyGov" in src.description and "do not endorse" in src.description and "LOCAL USE ONLY" in src.description
+    assert src.source_url == "https://archive.example/godl"
+
+
+def test_mygov_loader_missing_root_is_explicit(tmp_path):
+    from ml.pipeline.sources import SourceNotFound, load_mygov_source
+
+    with pytest.raises(SourceNotFound, match="--mygov-root"):
+        load_mygov_source(tmp_path / "nowhere")
+
+
+def test_mygov_rows_import_through_bulk_importer(db_session, tmp_path):
+    from backend.app.services.bulk_import import import_comments_csv
+    from ml.pipeline.sources import load_mygov_source
+
+    _mygov_fixture(tmp_path)
+    src = load_mygov_source(tmp_path)
+    p = _policy(db_session, src.title)
+    report = import_comments_csv(db_session, p.id, src.rows, src.source_label)
+    assert report.created_count == 3 and report.error_count == 0
