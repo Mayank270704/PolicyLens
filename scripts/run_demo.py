@@ -34,6 +34,7 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DEMO_DB = REPO_ROOT / "backend" / "policylens_demo.db"
+MYGOV_EMBEDDING_MODEL = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
 MYGOV_DB = REPO_ROOT / "backend" / "policylens_mygov.db"  # real data stays out of the synthetic demo DB
 DEMO_CSV = REPO_ROOT / "data" / "sample" / "demo_policy_comments.csv"
 DEMO_TITLE = "Northvale Draft Active Travel Plan (synthetic demo)"
@@ -69,7 +70,8 @@ def seed(source) -> int:
     from sqlalchemy import select
 
     from backend.app import database
-    from backend.app.models.policy import PolicyDocument
+    from backend.app.documents.ingestion import ingest_policy_document
+    from backend.app.models.policy import PolicyDocument, PolicyDocumentVersion
     from backend.app.services.bulk_import import import_comments_csv
 
     database.init_db()
@@ -78,14 +80,21 @@ def seed(source) -> int:
         policy = db.execute(select(PolicyDocument).where(PolicyDocument.title == source.title)).scalars().first()
         if policy is not None:
             print(f"[demo] using existing policy #{policy.id}: {source.title}")
-            return policy.id
-        policy = PolicyDocument(title=source.title, description=source.description,
-                                jurisdiction=source.jurisdiction, source_url=source.source_url)
-        db.add(policy)
-        db.commit()
-        report = import_comments_csv(db, policy.id, source.rows, source_label=source.source_label)
-        print(f"[demo] created policy #{policy.id}; imported {report.created_count} comment(s), "
-              f"merged {report.incremented_count} duplicate(s), {report.error_count} error(s)")
+        else:
+            policy = PolicyDocument(title=source.title, description=source.description,
+                                    jurisdiction=source.jurisdiction, source_url=source.source_url)
+            db.add(policy)
+            db.commit()
+            report = import_comments_csv(db, policy.id, source.rows, source_label=source.source_label)
+            print(f"[demo] created policy #{policy.id}; imported {report.created_count} comment(s), "
+                  f"merged {report.incremented_count} duplicate(s), {report.error_count} error(s)")
+        has_text = db.execute(select(PolicyDocumentVersion.id)
+                              .where(PolicyDocumentVersion.policy_document_id == policy.id)).first() is not None
+        if source.policy_text and not has_text:
+            result = ingest_policy_document(db, policy.id, source.policy_text_filename or "policy.txt",
+                                            source.policy_text.encode("utf-8"))
+            print(f"[demo] stored the policy text ({len(source.policy_text)} chars, "
+                  f"{result.sections_created} section(s), {result.status.value}) for off-topic detection")
         return policy.id
     finally:
         db.close()
@@ -140,6 +149,13 @@ def main(argv=None) -> int:
         except SourceNotFound as e:
             ap.error(str(e))
         st = source.stats
+        # MyGov comments mix English, Hinglish and Devanagari: an English-only embedder isolates
+        # the Devanagari ones by script rather than topic. An explicit setting still wins.
+        if not os.environ.get("POLICYLENS_EMBEDDING_MODEL"):
+            env["POLICYLENS_EMBEDDING_MODEL"] = MYGOV_EMBEDDING_MODEL
+        print(f"[demo] embeddings: {env.get('POLICYLENS_EMBEDDING_MODEL')}")
+        if not source.policy_text:
+            print("[demo] consultation page not found under <root>/mygov_consultations; no off-topic group")
         print(f"[demo] MyGov GODL comments: {st['loaded']} loaded, {st['excluded_signoff_or_mention']} left out "
               f"(named sign-off / mention), {st['redacted']} with contact details redacted. LOCAL USE ONLY: "
               "do not share comment text, screenshots or the database.")

@@ -9,17 +9,20 @@ Stance resolution rule (per comment):
   1. the latest HUMAN StancePrediction, if any exists -- authoritative;
   2. otherwise the latest MODEL StancePrediction, flagged `provisional=True`;
   3. otherwise no stance (pending).
-Model stance output is always provisional: the only stance models in this
-project are trained on single-annotator, non-adjudicated data (see
-models/stance/*/training_metadata.json "gold_standard_claim"). The flag is
-derived from `source`, not from a stored note, so it cannot be lost.
+Model stance output is always provisional: the stance models in this project
+are either trained on single-annotator, non-adjudicated data (see
+models/stance/*/training_metadata.json "gold_standard_claim") or zero-shot
+NLI models with no stance training data at all. The flag is derived from
+`source`, not from a stored note, so it cannot be lost.
 
 Sentiment is tone, not stance. It is reported side by side with stance and
 never mapped onto it.
 
 Concern groups: a policy can have groups from several clustering runs; only
 the most recent run (highest clustering model_version_id) is shown, so a
-comment is never counted in two runs at once.
+comment is never counted in two runs at once. Within a run, an off-topic group
+(is_off_topic: low similarity to the policy text, set aside before clustering)
+and a noise group (fit no cluster) may exist; neither counts as a cluster.
 
 Scale note: filtering by resolved stance/sentiment happens in Python after a
 SQL text filter. That is fine for tens of thousands of comments on a laptop;
@@ -45,8 +48,9 @@ from backend.app.models.summary import Summary
 from backend.app.models.versioning import ModelVersion
 
 PROVISIONAL_STANCE_NOTE = (
-    "Stance shown here is PROVISIONAL model output: the stance model was trained on "
-    "single-annotator, non-adjudicated labels and has not been validated against human labels. "
+    "Stance shown here is PROVISIONAL model output: it has not been validated against "
+    "adjudicated human labels (the stance models are either trained on single-annotator, "
+    "non-adjudicated labels or zero-shot with no stance training data). "
     "Do not report it as a finding."
 )
 SNIPPET_LEN = 240
@@ -260,8 +264,9 @@ def compute_overview(db: Session, policy_id: int) -> dict:
         },
         "clusters": {
             "available": bool(groups),
-            "count": sum(1 for g in groups if not g.is_noise),
+            "count": sum(1 for g in groups if not g.is_noise and not g.is_off_topic),
             "noise_comment_count": sum(g.size for g in groups if g.is_noise),
+            "off_topic_comment_count": sum(g.size for g in groups if g.is_off_topic),
             "clustering_model_version_id": run,
         },
     }
@@ -288,6 +293,14 @@ def cluster_keywords(member_texts: dict[int, list[str]], stopwords: frozenset[st
     return out
 
 
+def _group_label(g: ConcernGroup, keywords: list[str]) -> str:
+    if g.is_noise:
+        return "Unassigned (noise)"
+    if g.is_off_topic:
+        return "Off-topic (low similarity to policy text)"
+    return ", ".join(keywords[:3])
+
+
 def compute_clusters(db: Session, policy_id: int) -> dict:
     run = latest_clustering_run(db, policy_id)
     if run is None:
@@ -296,7 +309,7 @@ def compute_clusters(db: Session, policy_id: int) -> dict:
     groups = db.execute(
         select(ConcernGroup)
         .where(ConcernGroup.policy_document_id == policy_id, ConcernGroup.model_version_id == run)
-        .order_by(ConcernGroup.is_noise, ConcernGroup.size.desc(), ConcernGroup.id)
+        .order_by(ConcernGroup.is_noise, ConcernGroup.is_off_topic, ConcernGroup.size.desc(), ConcernGroup.id)
     ).scalars().all()
 
     membership = group_memberships(db, policy_id)
@@ -310,7 +323,7 @@ def compute_clusters(db: Session, policy_id: int) -> dict:
 
     stop = _stopwords()
     keywords = cluster_keywords(
-        {g.id: [comments[c].normalized_text for c in members.get(g.id, []) if c in comments] for g in groups if not g.is_noise},
+        {g.id: [comments[c].normalized_text for c in members.get(g.id, []) if c in comments] for g in groups if not g.is_noise},  # off-topic included: its keywords say what it is about
         stop,
     )
 
@@ -328,9 +341,10 @@ def compute_clusters(db: Session, policy_id: int) -> dict:
             "id": g.id,
             "size": g.size,
             "is_noise": g.is_noise,
+            "is_off_topic": g.is_off_topic,
             "method": g.method,
             "keywords": keywords.get(g.id, []),
-            "label": ", ".join(keywords.get(g.id, [])[:3]) if not g.is_noise else "Unassigned (noise)",
+            "label": _group_label(g, keywords.get(g.id, [])),
             "summary": None if summary is None else {
                 "id": summary.id,
                 "text": summary.text,
@@ -485,7 +499,7 @@ def comment_detail(db: Session, comment_id: int) -> Optional[dict]:
             )
         ).scalar_one_or_none()
         group = {
-            "id": g.id, "size": g.size, "is_noise": g.is_noise, "method": g.method,
+            "id": g.id, "size": g.size, "is_noise": g.is_noise, "is_off_topic": g.is_off_topic, "method": g.method,
             "summary_text": summary.text if summary else None,
             "representative_rank": is_rep,
         }

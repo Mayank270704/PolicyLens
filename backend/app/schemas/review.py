@@ -38,6 +38,7 @@ class ClusterOverview(BaseModel):
     available: bool
     count: int
     noise_comment_count: int
+    off_topic_comment_count: int = 0  # set aside before clustering: low similarity to the policy text
     clustering_model_version_id: Optional[int]
 
 
@@ -68,6 +69,7 @@ class ClusterOut(BaseModel):
     id: int
     size: int
     is_noise: bool
+    is_off_topic: bool = False
     method: str
     keywords: list[str]
     label: str
@@ -165,6 +167,7 @@ class CommentGroupOut(BaseModel):
     id: int
     size: int
     is_noise: bool
+    is_off_topic: bool = False
     method: str
     summary_text: Optional[str]
     representative_rank: Optional[int]

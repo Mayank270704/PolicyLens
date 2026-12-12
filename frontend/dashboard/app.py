@@ -131,7 +131,8 @@ def render_comment_detail(comment_id: int) -> None:
     c1, c2, c3 = st.columns(3)
     c1.metric("Stance", stance_badge((rs or {}).get("label") or (rs or {}).get("exclusion_code"), (rs or {}).get("provisional")) if rs else "Pending")
     c2.metric("Sentiment (tone)", f"{sent['label']} · {sent['score']:.2f}" if sent else "Not scored")
-    c3.metric("Cluster", (f"#{d['group']['id']}" + (" (noise)" if d["group"]["is_noise"] else "")) if d["group"] else "—")
+    c3.metric("Cluster", ("Off-topic" if d["group"].get("is_off_topic") else
+                          f"#{d['group']['id']}" + (" (noise)" if d["group"]["is_noise"] else "")) if d["group"] else "—")
     if d["provisional_stance_note"]:
         st.warning(d["provisional_stance_note"], icon="⚠️")
 
@@ -219,15 +220,17 @@ k1.metric("Distinct comments", ov["total_comments"], border=True)
 k2.metric("Total submissions", ov["total_submissions"], border=True,
           help="Counts identical texts submitted more than once.")
 k3.metric("Concern clusters", clusters["count"] if clusters["available"] else "—", border=True,
-          help=f"{clusters['noise_comment_count']} comment(s) fit no cluster." if clusters["available"] else None)
+          help=(f"{clusters['noise_comment_count']} comment(s) fit no cluster; "
+                f"{clusters.get('off_topic_comment_count', 0)} set aside as off-topic (low similarity to the policy text)."
+                if clusters["available"] else None))
 k4.metric("Human stance labels", stance["human_labelled_count"], border=True,
           help="Comments whose stance comes from a human annotator rather than the provisional model.")
 
 if stance["provisional"]:
     st.warning(
         f"**Stance is provisional.** {stance['provisional_count']} of {ov['total_comments']} comments carry a stance "
-        f"predicted by `{', '.join(stance['model_refs'])}`, which was trained on single-annotator labels and has not been "
-        "validated against human labels. Treat stance figures as a triage aid, not as findings.",
+        f"predicted by `{', '.join(stance['model_refs'])}`, which has not been validated against adjudicated human "
+        "labels. Treat stance figures as a triage aid, not as findings.",
         icon="⚠️",
     )
 
@@ -300,9 +303,20 @@ with tab_clusters:
             "each cluster's centre, word for word."
         )
         for c in clusters_body["clusters"]:
-            title = f"Cluster #{c['id']} · {c['label']} · {c['size']} comments" if not c["is_noise"] else \
-                f"Unassigned · {c['size']} comments that fit no cluster"
+            if c["is_noise"]:
+                title = f"Unassigned · {c['size']} comments that fit no cluster"
+            elif c.get("is_off_topic"):
+                title = f"Off-topic · {c['size']} comments with low similarity to the policy text"
+            else:
+                title = f"Cluster #{c['id']} · {c['label']} · {c['size']} comments"
             with st.expander(title, expanded=not c["is_noise"] and c is clusters_body["clusters"][0]):
+                if c.get("is_off_topic"):
+                    off = m["config"].get("offtopic") or {}
+                    st.caption(
+                        f"Set aside before clustering: each comment's best cosine similarity to any paragraph of the "
+                        f"policy text is below {off.get('threshold', '?')}. The threshold is uncalibrated (no human "
+                        "off-topic labels yet), so check this group before relying on it."
+                    )
                 if c["keywords"]:
                     st.markdown("**Key terms:** " + " · ".join(f"`{k}`" for k in c["keywords"]))
                 if c["summary"]:

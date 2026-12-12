@@ -22,6 +22,7 @@ class ConcernGroupOut(BaseModel):
     method: str
     size: int
     is_noise: bool
+    is_off_topic: bool = False
     created_at: datetime
     representative_comments: list[RepresentativeCommentOut] = []
 
