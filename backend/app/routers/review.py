@@ -1,5 +1,5 @@
-"""Reviewer endpoints backing the Streamlit dashboard (frontend/dashboard/).
-Read-only. Stance from a model is always flagged `provisional`; see
+"""Reviewer endpoints backing the Streamlit dashboard (frontend/dashboard/) and the application's analytics
+workspace (frontend/app/). Read-only; reviewers and administrators only. Stance from a model is always flagged `provisional`; see
 services/review.py."""
 from __future__ import annotations
 
@@ -18,10 +18,12 @@ from backend.app.schemas.review import (
     TermFrequenciesOut,
 )
 from backend.app.services import review as svc
+from backend.app.services.authz import require_reviewer
+from backend.app.services.section_analysis import section_breakdown
 
-router = APIRouter(tags=["review"])
+router = APIRouter(tags=["review"], dependencies=[Depends(require_reviewer)])
 
-StanceFilter = Literal["Support", "Oppose", "Neutral", "Unclear", "excluded", "pending"]
+StanceFilter = Literal["Support", "Oppose", "Neutral", "Unclear", "needs_review", "excluded", "pending"]
 SentimentFilter = Literal["Positive", "Negative", "Neutral", "pending"]
 
 
@@ -36,8 +38,10 @@ def _filters(
     sentiment: Optional[SentimentFilter] = None,
     group_id: Optional[int] = None,
     provisional: Optional[bool] = Query(default=None, description="true: model stance only; false: human stance only"),
+    language: Optional[str] = Query(default=None, max_length=20),
 ) -> svc.CommentFilters:
-    return svc.CommentFilters(query=q, stance=stance, sentiment=sentiment, group_id=group_id, provisional=provisional)
+    return svc.CommentFilters(query=q, stance=stance, sentiment=sentiment, group_id=group_id, provisional=provisional,
+                              language=language)
 
 
 @router.get("/policies/{policy_id}/review/overview", response_model=ReviewOverviewOut)
@@ -81,3 +85,10 @@ def review_comment_detail(comment_id: int, db: Session = Depends(get_db)):
     if detail is None:
         raise HTTPException(status_code=404, detail=f"Comment {comment_id} not found")
     return detail
+
+
+@router.get("/policies/{policy_id}/review/sections")
+def review_sections(policy_id: int, db: Session = Depends(get_db)):
+    """Comments per policy section: explicitly linked and BM25-inferred, reported separately."""
+    _require_policy(db, policy_id)
+    return section_breakdown(db, policy_id)

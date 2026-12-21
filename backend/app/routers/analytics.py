@@ -4,11 +4,12 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from backend.app.database import get_db
+from backend.app.services.authz import require_reviewer
 from backend.app.models.policy import PolicyDocument
 from backend.app.schemas.analytics import CrossPolicySummaryOut, PolicyAnalyticsOut
 from backend.app.services.analytics import compute_cross_policy_summary, compute_policy_analytics
 
-router = APIRouter(tags=["analytics"])
+router = APIRouter(tags=["analytics"], dependencies=[Depends(require_reviewer)])
 
 
 @router.get("/policies/{policy_id}/analytics", response_model=PolicyAnalyticsOut)

@@ -85,13 +85,17 @@ class BM25Index:
 
     def score_all(self, query: str) -> list[tuple[int, float]]:
         query_terms = tokenize(query)
+        if not hasattr(self, "_term_counts"):  # counted once per index, reused by every query
+            self._term_counts = []
+            for doc_tokens in self.tokenized_docs:
+                counts: dict[str, int] = {}
+                for t in doc_tokens:
+                    counts[t] = counts.get(t, 0) + 1
+                self._term_counts.append(counts)
         scores = []
         for i, doc_id in enumerate(self.doc_ids):
-            doc_tokens = self.tokenized_docs[i]
             doc_len = self.doc_lengths[i]
-            term_counts: dict[str, int] = {}
-            for t in doc_tokens:
-                term_counts[t] = term_counts.get(t, 0) + 1
+            term_counts = self._term_counts[i]
 
             score = 0.0
             for term in query_terms:

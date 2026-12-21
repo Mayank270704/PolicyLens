@@ -21,6 +21,9 @@ class StanceOverview(BaseModel):
     exclusion_distribution: dict[str, int]
     model_refs: list[str]
     note: Optional[str]
+    # experimental providers: comments a model sent to human review (counted in no stance class)
+    needs_review_count: int = 0
+    review_reason_distribution: dict[str, int] = {}
 
 
 class SentimentOverview(BaseModel):
@@ -49,6 +52,7 @@ class ReviewOverviewOut(BaseModel):
     stance: StanceOverview
     sentiment: SentimentOverview
     clusters: ClusterOverview
+    languages: dict[str, int] = {}
 
 
 class ClusterSummaryOut(BaseModel):
@@ -101,6 +105,8 @@ class TermCount(BaseModel):
 class TermFrequenciesOut(BaseModel):
     comment_count: int
     terms: list[TermCount]
+    comments_without_terms: int = 0
+    coverage_note: Optional[str] = None
 
 
 class ReviewCommentRow(BaseModel):
@@ -140,6 +146,8 @@ class ResolvedStanceOut(BaseModel):
     source: str
     provisional: bool
     annotator_or_model_ref: str
+    review_reason: Optional[str] = None  # a model asked for human review
+    needs_review: bool = False
 
 
 class StanceHistoryItem(BaseModel):
@@ -153,6 +161,7 @@ class StanceHistoryItem(BaseModel):
     annotator_or_model_ref: str
     pass_number: int
     created_at: datetime
+    review_reason: Optional[str] = None
 
 
 class SentimentHistoryItem(BaseModel):
@@ -173,6 +182,12 @@ class CommentGroupOut(BaseModel):
     representative_rank: Optional[int]
 
 
+class CommentSectionOut(BaseModel):
+    section_id: int
+    label: str
+    submissions: int  # how many of the merged identical submissions named this section
+
+
 class ReviewCommentDetailOut(BaseModel):
     id: int
     policy_document_id: int
@@ -189,3 +204,4 @@ class ReviewCommentDetailOut(BaseModel):
     sentiment_history: list[SentimentHistoryItem]
     group: Optional[CommentGroupOut]
     provisional_stance_note: Optional[str]
+    sections: list[CommentSectionOut] = []

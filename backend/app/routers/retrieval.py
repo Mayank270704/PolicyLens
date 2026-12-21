@@ -6,11 +6,12 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from backend.app.database import get_db
+from backend.app.services.authz import require_reviewer
 from backend.app.models.policy import PolicyDocument
 from backend.app.schemas.retrieval import RetrievalResponse
 from backend.app.services.retrieval import retrieve_sections
 
-router = APIRouter(tags=["retrieval"])
+router = APIRouter(tags=["retrieval"], dependencies=[Depends(require_reviewer)])
 
 
 @router.get("/policies/{policy_id}/retrieve", response_model=RetrievalResponse)

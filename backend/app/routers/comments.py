@@ -1,19 +1,25 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import Session
 
 from backend.app.database import get_db
-from backend.app.models.comment import Comment, CommentSourceMetadata
+from backend.app.services.authz import require_admin
+from backend.app.models.comment import Comment
 from backend.app.models.policy import PolicyDocument, PolicySection
 from backend.app.schemas.comment import CommentCreate, CommentOut, CommentValidationResult
 from backend.app.schemas.common import PaginatedResponse
 from backend.app.services.pagination import paginate
 from backend.app.services.privacy import scan_for_pii
-from backend.app.services.validation import classify_comment_for_exclusion, hash_normalized_text, normalize_text
+from backend.app.services import comment_store
+from backend.app.services.validation import classify_comment_for_exclusion
 
-router = APIRouter(tags=["comments"])
+# These endpoints return or accept the original, unredacted comment text, so they are for administrators.
+# Reviewers read comments through routers/review.py (PII-redacted display text); citizens submit through
+# routers/public.py.
+router = APIRouter(tags=["comments"], dependencies=[Depends(require_admin)])
 
 
 @router.post("/policies/{policy_id}/comments", response_model=CommentOut, status_code=201)
@@ -25,48 +31,28 @@ def submit_comment(policy_id: int, payload: CommentCreate, db: Session = Depends
         if section is None or section.policy_document_id != policy_id:
             raise HTTPException(status_code=422, detail="policy_section_id does not belong to this policy")
 
-    normalized = normalize_text(payload.original_text)
-    text_hash = hash_normalized_text(payload.original_text)
-
-    existing = db.execute(
-        select(Comment).where(
-            Comment.policy_document_id == policy_id, Comment.normalized_text_hash == text_hash
-        )
-    ).scalar_one_or_none()
-    if existing is not None:
-        # Exact-duplicate text: increment multiplicity rather than create a
-        # second row -- mirrors unique_texts.csv's own multiplicity column
-        # and keeps comment_id stable/unique per genuinely distinct text.
-        existing.multiplicity += 1
+    def attempt() -> Comment:
+        # Identical text increments the existing comment's multiplicity (one atomic update) and keeps this
+        # record, with its section, as a source alias; the same (dataset, record id) sent again is
+        # recognised and changes nothing, so a retried request is never counted twice.
+        stored = comment_store.store_submission(
+            db, policy_id, payload.original_text, dataset=payload.source_dataset,
+            record_id=payload.source_record_id, section_id=payload.policy_section_id, language=payload.language)
         db.commit()
-        db.refresh(existing)
-        return existing
+        db.refresh(stored.comment)
+        return stored.comment
 
-    comment = Comment(
-        policy_document_id=policy_id,
-        policy_section_id=payload.policy_section_id,
-        original_text=payload.original_text,
-        normalized_text=normalized,
-        normalized_text_hash=text_hash,
-        language=payload.language,
-        multiplicity=1,
-    )
-    db.add(comment)
-    db.flush()
-    db.add(
-        CommentSourceMetadata(
-            comment_id=comment.id,
-            source_dataset=payload.source_dataset,
-            source_record_id=payload.source_record_id,
-        )
-    )
-    db.commit()
-    db.refresh(comment)
-    return comment
+    try:
+        return comment_store.retrying(db, attempt)
+    except (IntegrityError, OperationalError, comment_store.SourceConflict) as e:
+        if comment_store.is_conflict(e):
+            raise HTTPException(status_code=503, detail="The database is busy; try again.") from e
+        raise
 
 
 @router.get("/policies/{policy_id}/comments", response_model=PaginatedResponse[CommentOut])
-def list_comments(policy_id: int, page: int = 1, page_size: int = 25, db: Session = Depends(get_db)):
+def list_comments(policy_id: int, page: int = Query(1, ge=1), page_size: int = Query(25, ge=1, le=200),
+                  db: Session = Depends(get_db)):
     if db.get(PolicyDocument, policy_id) is None:
         raise HTTPException(status_code=404, detail=f"Policy {policy_id} not found")
     stmt = select(Comment).where(Comment.policy_document_id == policy_id).order_by(Comment.id)

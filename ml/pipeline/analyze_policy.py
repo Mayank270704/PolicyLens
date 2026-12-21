@@ -13,12 +13,19 @@ model version):
 A step whose model is unavailable (no cached weights, no local stance run)
 is skipped with a message. Nothing is ever substituted for a missing model.
 Models are only downloaded with --allow-download.
+
+The application's analysis jobs (backend/app/services/analysis_jobs.py) call
+analyze() with a `progress` callback: each step then reports running /
+completed / skipped / failed, sentiment and stance report how many comments
+are done, and a failing step is recorded and the next one still runs (the
+command line keeps stopping at the first error).
 """
 from __future__ import annotations
 
 import argparse
 import os
 import sys
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -28,7 +35,7 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 import ml.pipeline  # noqa: E402,F401
-from sqlalchemy import select  # noqa: E402
+from sqlalchemy import func, select  # noqa: E402
 from sqlalchemy.orm import Session  # noqa: E402
 
 from backend.app.ml_interfaces.concern_grouping import ConcernGrouper  # noqa: E402
@@ -49,6 +56,9 @@ from backend.app.services.review import display_text, group_memberships  # noqa:
 from backend.app.services.validation import classify_comment_for_exclusion  # noqa: E402
 
 ALL_STEPS = ("validate", "sentiment", "stance", "clusters")
+PREDICT_CHUNK = 64  # comments per predict call: progress is reported and committed after each chunk
+# progress(stage, status, message=None, **info); status: running | progress | completed | skipped | failed
+Progress = Callable[..., None]
 REPRESENTATIVES_PER_GROUP = 5
 SUMMARY_EVIDENCE = 3  # the extractive summary quotes the top-3 representatives verbatim
 MIN_TO_CLUSTER = 6
@@ -116,7 +126,7 @@ def _comments(db: Session, policy_id: int) -> list[Comment]:
     return list(db.execute(select(Comment).where(Comment.policy_document_id == policy_id).order_by(Comment.id)).scalars())
 
 
-def run_validate(db: Session, policy_id: int, report: StepReport) -> None:
+def run_validate(db: Session, policy_id: int, report: StepReport) -> int:
     n = 0
     for c in _comments(db, policy_id):
         if c.validation_status != "pending":
@@ -129,9 +139,10 @@ def run_validate(db: Session, policy_id: int, report: StepReport) -> None:
         n += 1
     db.commit()
     report.log(f"validate: checked {n} pending comment(s)")
+    return n
 
 
-def run_sentiment(db: Session, policy_id: int, model, report: StepReport) -> None:
+def run_sentiment(db: Session, policy_id: int, model, report: StepReport, progress: Progress | None = None) -> tuple[int, int]:
     mv = get_or_create_model_version(
         db, ModelComponent.SENTIMENT, model.model_name, model.revision, model.config,
     )
@@ -141,17 +152,23 @@ def run_sentiment(db: Session, policy_id: int, model, report: StepReport) -> Non
         .where(Comment.policy_document_id == policy_id, SentimentPrediction.model_version_id == mv.id)
     ).scalars())
     todo = [c for c in _comments(db, policy_id) if c.id not in done]
-    if todo:
-        results = model.predict([c.normalized_text for c in todo])
-        for c, r in zip(todo, results):
+    for i in range(0, len(todo), PREDICT_CHUNK):
+        chunk = todo[i : i + PREDICT_CHUNK]
+        results = model.predict([c.normalized_text for c in chunk])
+        for c, r in zip(chunk, results):
             db.add(SentimentPrediction(comment_id=c.id, label=SentimentLabel(r.label), score=r.score, model_version_id=mv.id))
+        db.commit()
+        if progress:
+            progress("sentiment", "progress", done=i + len(chunk), total=len(todo))
     db.commit()
     report.log(f"sentiment: scored {len(todo)} comment(s) with {model.model_name} ({len(done)} already scored)")
+    return len(todo), len(done)
 
 
 def run_stance(db: Session, policy_id: int, model: StanceClassifier, report: StepReport, *,
                model_name: str, version_string: str, config: dict, source_data_hash: str | None, note: str,
-               target: str = "") -> None:
+               target: str = "", progress: Progress | None = None,
+               section_for: Callable[[Comment], str] | None = None) -> tuple[int, int]:
     mv = get_or_create_model_version(db, ModelComponent.STANCE_CLASSIFIER, model_name, version_string, config,
                                      source_data_hash)
     ref = f"model:{model_name}"
@@ -161,20 +178,29 @@ def run_stance(db: Session, policy_id: int, model: StanceClassifier, report: Ste
         .where(Comment.policy_document_id == policy_id, StancePrediction.model_version_id == mv.id)
     ).scalars())
     todo = [c for c in _comments(db, policy_id) if c.id not in done]
-    if todo:
-        results = model.predict_batch([(c.normalized_text, target, "") for c in todo])
-        probs = getattr(model, "last_probabilities", None) or [None] * len(todo)
-        for c, r, pr in zip(todo, results, probs):
+    for i in range(0, len(todo), PREDICT_CHUNK):
+        chunk = todo[i : i + PREDICT_CHUNK]
+        results = model.predict_batch([(c.normalized_text, target, section_for(c) if section_for else "")
+                                       for c in chunk])
+        probs = getattr(model, "last_probabilities", None) or [None] * len(chunk)
+        for c, r, pr in zip(chunk, results, probs):
+            review = getattr(r, "review_reason", None)
             # Zero-shot class probabilities are kept in the note for reviewers; they are uncalibrated,
             # so `confidence` stays empty.
             full_note = note if not pr else note + " p(" + ", ".join(f"{k} {v:.2f}" for k, v in pr.items()) + ")"
+            if review:
+                full_note += f" Needs human review: {review}."
             db.add(StancePrediction(
                 comment_id=c.id, label=StanceLabel(r.label) if r.label else None, exclusion_code=None,
                 confidence=None, notes=full_note, source=PredictionSource.MODEL, annotator_or_model_ref=ref,
-                model_version_id=mv.id, pass_number=1,
+                model_version_id=mv.id, pass_number=1, review_reason=review,
             ))
+        db.commit()
+        if progress:
+            progress("stance", "progress", done=i + len(chunk), total=len(todo))
     db.commit()
     report.log(f"stance: {len(todo)} PROVISIONAL prediction(s) from {model_name} ({len(done)} already predicted)")
+    return len(todo), len(done)
 
 
 def policy_chunks(policy_text: list[str], min_chars: int = 40) -> list[str]:
@@ -200,20 +226,21 @@ def offtopic_threshold_for(embedding_model: str, override: float | None = None) 
 
 def run_clusters(db: Session, policy_id: int, embedder: EmbeddingProvider, grouper: ConcernGrouper,
                  report: StepReport, recluster: bool = False, policy_text: list[str] | None = None,
-                 offtopic_threshold: float | None = None) -> None:
+                 offtopic_threshold: float | None = None) -> tuple[str, str]:
     """Off-topic first: comments whose best cosine similarity to any paragraph of
     the policy text is below the threshold go into one off-topic group, so they
-    do not pull the topical clusters around. The rest is clustered as before."""
+    do not pull the topical clusters around. The rest is clustered as before.
+    Returns (status, message): status "completed" or "skipped"."""
     import numpy as np
 
     comments = _comments(db, policy_id)
     current = group_memberships(db, policy_id)
     if current and not recluster and set(current) == {c.id for c in comments}:
         report.log("clusters: up to date (use --recluster to run again)")
-        return
+        return "completed", f"up to date: the latest clustering run already covers all {len(comments)} comments"
     if len(comments) < 6:
         report.log(f"clusters: skipped, only {len(comments)} comment(s)")
-        return
+        return "skipped", f"only {len(comments)} comment(s); at least {MIN_TO_CLUSTER} are needed to form groups"
 
     ids = [c.id for c in comments]
     chunks = policy_chunks(policy_text or [])
@@ -292,9 +319,11 @@ def run_clusters(db: Session, policy_id: int, embedder: EmbeddingProvider, group
                    for i, cid in enumerate(result.evidence_comment_ids, start=1))
     db.commit()
     noise = len(by_label.get(-1, []))
-    report.log(f"clusters: {n_groups} group(s) via {embedder.model_name} + {grouper.method_name}, {noise} unassigned, "
-               f"{len(offtopic)} off-topic" + (f" (relevance < {threshold:g}; {exempt} in another script not checked)"
-                                             if threshold else ""))
+    msg = (f"{n_groups} group(s) via {embedder.model_name} + {grouper.method_name}, {noise} unassigned, "
+           f"{len(offtopic)} off-topic" + (f" (relevance < {threshold:g}; {exempt} in another script not checked)"
+                                         if threshold else ""))
+    report.log(f"clusters: {msg}")
+    return "completed", msg
 
 
 def policy_texts(db: Session, policy_id: int) -> list[str]:
@@ -313,52 +342,141 @@ def policy_texts(db: Session, policy_id: int) -> list[str]:
 
 def analyze(db: Session, policy_id: int, steps=ALL_STEPS, *, allow_download: bool = False,
             recluster: bool = False, stance_model: str | None = None, stance_target: str | None = None,
-            offtopic_threshold: float | None = None) -> StepReport:
-    """Build the real models and run the requested steps for one policy."""
+            offtopic_threshold: float | None = None, progress: Progress | None = None) -> StepReport:
+    """Build the real models and run the requested steps for one policy.
+
+    With `progress`, each step's outcome is reported through it and an exception in one step is
+    recorded as that step's failure (after a rollback) instead of ending the run."""
     report = StepReport(policy_id)
     if db.get(PolicyDocument, policy_id) is None:
         raise SystemExit(f"Policy {policy_id} not found")
 
-    if "validate" in steps:
-        run_validate(db, policy_id, report)
-
-    if "sentiment" in steps:
-        from ml.pipeline.sentiment import PretrainedSentimentClassifier, SentimentModelUnavailable
-
+    def step(name: str, body: Callable[[], tuple[str, str]]) -> None:
+        if name not in steps:
+            return
+        if progress:
+            progress(name, "running")
         try:
-            run_sentiment(db, policy_id, PretrainedSentimentClassifier(allow_download=allow_download), report)
-        except SentimentModelUnavailable as e:
-            report.log(f"sentiment: SKIPPED -- {e}")
+            status, message = body()
+        except Exception as e:  # noqa: BLE001 -- recorded as this step's failure; the next step still runs
+            if progress is None:
+                raise
+            db.rollback()
+            reason = f"{type(e).__name__}: {e}"[:500]
+            report.log(f"{name}: FAILED -- {reason}")
+            progress(name, "failed", reason)
+            return
+        if progress:
+            progress(name, status, message)
 
-    if "stance" in steps:
-        from ml.pipeline.stance import (
-            PROVISIONAL_NOTE,
-            ZEROSHOT_NOTE,
-            StanceModelUnavailable,
-            ZeroShotNliStanceClassifier,
-            load_stance_classifier,
-            stance_target_from_title,
-        )
-
-        target = stance_target or stance_target_from_title(db.get(PolicyDocument, policy_id).title)
-        try:
-            clf = load_stance_classifier(stance_model, target=target, allow_download=allow_download)
-            zero_shot = isinstance(clf, ZeroShotNliStanceClassifier)
-            run_stance(
-                db, policy_id, clf, report, model_name=clf.model_name, version_string=clf.version_string,
-                config=clf.config, source_data_hash=clf.source_data_hash,
-                note=ZEROSHOT_NOTE if zero_shot else PROVISIONAL_NOTE, target=target if zero_shot else "",
-            )
-        except StanceModelUnavailable as e:
-            report.log(f"stance: SKIPPED -- {e}")
-
-    if "clusters" in steps:
-        from ml.pipeline.embeddings import load_embedding_provider
-        from ml.pipeline.grouping import AdaptiveConcernGrouper
-
-        run_clusters(db, policy_id, load_embedding_provider(allow_download), AdaptiveConcernGrouper(), report, recluster,
-                     policy_text=policy_texts(db, policy_id), offtopic_threshold=offtopic_threshold)
+    step("validate", lambda: ("completed", f"checked {run_validate(db, policy_id, report)} new comment(s) "
+                                           "for contact details and trivial text"))
+    step("sentiment", lambda: _sentiment_step(db, policy_id, report, allow_download, progress))
+    step("stance", lambda: _stance_step(db, policy_id, report, allow_download, stance_model, stance_target, progress))
+    step("clusters", lambda: _clusters_step(db, policy_id, report, allow_download, recluster, offtopic_threshold))
     return report
+
+
+def _sentiment_step(db, policy_id, report, allow_download, progress) -> tuple[str, str]:
+    from ml.pipeline.sentiment import PretrainedSentimentClassifier, SentimentModelUnavailable
+
+    try:
+        model = PretrainedSentimentClassifier(allow_download=allow_download)
+    except SentimentModelUnavailable as e:
+        report.log(f"sentiment: SKIPPED -- {e}")
+        return "skipped", f"model unavailable: {e}"[:500]
+    new, old = run_sentiment(db, policy_id, model, report, progress)
+    return "completed", f"scored {new} comment(s) with {model.model_name} ({old} already scored)"
+
+
+def _stance_step(db, policy_id, report, allow_download, stance_model, stance_target, progress) -> tuple[str, str]:
+    from ml.pipeline.stance import (
+        PROVISIONAL_NOTE,
+        ZEROSHOT_NOTE,
+        StanceModelUnavailable,
+        ZeroShotNliStanceClassifier,
+        load_stance_classifier,
+        stance_target_from_title,
+    )
+
+    target = stance_target or stance_target_from_title(db.get(PolicyDocument, policy_id).title)
+    try:
+        clf = load_stance_classifier(stance_model, target=target, allow_download=allow_download)
+    except StanceModelUnavailable as e:
+        report.log(f"stance: SKIPPED -- {e}")
+        return "skipped", f"model unavailable: {e}"[:500]
+    zero_shot = isinstance(clf, ZeroShotNliStanceClassifier)
+    if getattr(clf, "config", {}).get("provider") == "ollama":
+        return _ollama_stance_step(db, policy_id, report, clf, target, progress)
+    new, old = run_stance(
+        db, policy_id, clf, report, model_name=clf.model_name, version_string=clf.version_string,
+        config=clf.config, source_data_hash=clf.source_data_hash,
+        note=ZEROSHOT_NOTE if zero_shot else PROVISIONAL_NOTE, target=target if zero_shot else "",
+        progress=progress,
+    )
+    return "completed", f"{new} PROVISIONAL prediction(s) from {clf.model_name} ({old} already predicted)"
+
+
+def ollama_policy_context(db: Session, policy_id: int, target: str) -> tuple[str, Callable[[Comment], str]]:
+    """Bounded, policy-aware context for the LLM: the stance target and a short excerpt of the policy
+    description; per comment, the label and opening text of the section it was submitted on (if any).
+    Never the whole document."""
+    from ml.pipeline.ollama_stance import build_target
+
+    policy = db.get(PolicyDocument, policy_id)
+    context = build_target(target, excerpt=(policy.description or "")[:400] if policy else "")
+    labels = {sid: (lab, txt) for sid, lab, txt in db.execute(
+        select(PolicySection.id, PolicySection.section_label, PolicySection.section_text)
+        .where(PolicySection.policy_document_id == policy_id)).all()}
+
+    def section_for(c: Comment) -> str:
+        if c.policy_section_id not in labels:
+            return ""
+        lab, txt = labels[c.policy_section_id]
+        txt = " ".join((txt or "").split())
+        return f"{lab}: {txt[:200]}" if txt else lab
+
+    return context, section_for
+
+
+def _ollama_stance_step(db, policy_id, report, clf, target, progress) -> tuple[str, str]:
+    """Experimental Ollama provider. Unavailability mid-run raises (the job fails with an actionable message);
+    chunks already committed are kept and a retry continues where it stopped (same model version)."""
+    from ml.pipeline.ollama_stance import OLLAMA_NOTE, OllamaUnavailable
+
+    context, section_for = ollama_policy_context(db, policy_id, target)
+    try:
+        new, old = run_stance(
+            db, policy_id, clf, report, model_name=clf.model_name, version_string=clf.version_string,
+            config=clf.config, source_data_hash=None, note=OLLAMA_NOTE, target=context, progress=progress,
+            section_for=section_for,
+        )
+    except OllamaUnavailable as e:
+        db.rollback()
+        raise RuntimeError(f"stance (Ollama) stopped: {e} Results stored so far are kept; run the analysis "
+                           "again after Ollama is available to continue.") from None
+    review = db.execute(
+        select(func.count()).select_from(StancePrediction).join(Comment, Comment.id == StancePrediction.comment_id)
+        .join(ModelVersion, ModelVersion.id == StancePrediction.model_version_id)
+        .where(Comment.policy_document_id == policy_id, ModelVersion.version_string == clf.version_string,
+               StancePrediction.review_reason.is_not(None))).scalar_one()
+    msg = (f"{new} EXPERIMENTAL prediction(s) from {clf.model_name} ({old} already predicted; "
+           f"{review} need human review; {clf.invalid_responses} invalid model response(s) this run)")
+    report.log(f"stance: {msg}")
+    return "completed", msg
+
+
+def _clusters_step(db, policy_id, report, allow_download, recluster, offtopic_threshold) -> tuple[str, str]:
+    from ml.pipeline.embeddings import load_embedding_provider
+    from ml.pipeline.grouping import AdaptiveConcernGrouper
+
+    embedder = load_embedding_provider(allow_download)
+    status, message = run_clusters(db, policy_id, embedder, AdaptiveConcernGrouper(), report, recluster,
+                                   policy_text=policy_texts(db, policy_id), offtopic_threshold=offtopic_threshold)
+    if embedder.model_name == "tfidf-svd":
+        message += ("; FALLBACK: the pretrained embedding model is not available locally, so TF-IDF + SVD "
+                    "vectors were used (documented fallback; groups are word-overlap based)")
+    return status, message
 
 
 def main(argv=None) -> int:
@@ -369,7 +487,7 @@ def main(argv=None) -> int:
     ap.add_argument("--steps", default=",".join(ALL_STEPS), help=f"comma-separated subset of {','.join(ALL_STEPS)}")
     ap.add_argument("--allow-download", action="store_true", help="allow a one-time Hugging Face model download")
     ap.add_argument("--recluster", action="store_true", help="run clustering again even if it is up to date")
-    ap.add_argument("--stance-model", choices=("tfidf", "zeroshot"), default=None,
+    ap.add_argument("--stance-model", choices=("tfidf", "zeroshot", "ollama"), default=None,
                     help="provisional stance model (default: POLICYLENS_STANCE_MODEL, else the evaluated default)")
     ap.add_argument("--stance-target", default=None,
                     help="what stance is about, for zero-shot (default: derived from the policy title)")

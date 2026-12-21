@@ -34,3 +34,6 @@ class ImportRun(Base, TimestampMixin):
     error_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
 
     errors: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    # Column mapping, detected encoding/delimiter and file name of a mapped upload (services/dataset_import.py).
+    options: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    requested_by: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)

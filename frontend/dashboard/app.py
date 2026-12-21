@@ -11,7 +11,6 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-import altair as alt
 import pandas as pd
 import streamlit as st
 
@@ -20,14 +19,17 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from frontend.dashboard.api_client import ApiError, PolicyLensClient  # noqa: E402
+from frontend.dashboard.charts import (  # noqa: E402
+    SENTIMENT_COLOR,
+    SENTIMENT_ORDER,
+    STANCE_COLORS,
+    STANCE_ORDER,
+    bar_chart,
+    pct,  # noqa: F401
+    stance_badge,
+)
 from frontend.dashboard.term_cloud import term_cloud_html  # noqa: E402
 
-STANCE_ORDER = ["Support", "Oppose", "Neutral", "Unclear"]
-STANCE_COLORS = ["#257de0", "#f47230", "#00b894", "#f2a600"]  # reference categorical slots 1-4 (validated)
-# Deliberately different hues from stance, so tone is never read as stance.
-SENTIMENT_ORDER = ["Positive", "Neutral", "Negative"]  # positive pole, midpoint, negative pole
-# Colour follows the class, never its position; this order validated as adjacent pairs.
-SENTIMENT_COLOR = {"Positive": "#6a4ce2", "Neutral": "#f2a600", "Negative": "#ee7fac"}
 PAGE_SIZE = 25
 FILTER_KEYS = ("f_query", "f_stance", "f_sentiment", "f_group", "f_provisional")
 
@@ -55,42 +57,6 @@ def api(method: str, *args, **kwargs):
 
 
 # ---- small helpers ------------------------------------------------------------
-
-def pct(n: int, total: int) -> str:
-    return f"{(100 * n / total):.0f}%" if total else "–"
-
-
-def stance_badge(label: str | None, provisional: bool | None) -> str:
-    if not label:
-        return "—"
-    return f"{label} (provisional)" if provisional else label
-
-
-def bar_chart(df: pd.DataFrame, category: str, order: list[str], colors: list[str], title: str,
-              opacity_field: str | None = None) -> alt.Chart:
-    """Horizontal bars, one per category, direct-labelled with count and share."""
-    total = df["count"].sum()
-    totals = df.groupby(category, as_index=False)["count"].sum()
-    totals["label"] = totals["count"].map(lambda n: f"{n}  ({pct(n, total)})")
-    y = alt.Y(f"{category}:N", sort=order, title=None, axis=alt.Axis(labelFontSize=13, ticks=False, domain=False))
-    x = alt.X("count:Q", title="Comments", stack="zero",
-              axis=alt.Axis(grid=True, gridOpacity=0.35, tickMinStep=1, domain=False),
-              scale=alt.Scale(domainMax=float(totals["count"].max()) * 1.25 if len(totals) else 1))
-    color = alt.Color(f"{category}:N", scale=alt.Scale(domain=order, range=colors), legend=None)
-    enc = {"y": y, "x": x, "color": color,
-           "tooltip": [alt.Tooltip(f"{category}:N"), alt.Tooltip("count:Q", title="comments")]}
-    if opacity_field:
-        enc["opacity"] = alt.Opacity(f"{opacity_field}:N", scale=alt.Scale(domain=["Human-labelled", "Provisional (model)"], range=[1.0, 0.45]),
-                                     legend=alt.Legend(title=None, orient="top"))
-        enc["tooltip"].append(alt.Tooltip(f"{opacity_field}:N", title="source"))
-        enc["order"] = alt.Order(f"{opacity_field}:N")
-    bars = alt.Chart(df).mark_bar(cornerRadiusEnd=4, stroke="white", strokeWidth=2).encode(**enc)
-    text = alt.Chart(totals).mark_text(align="left", dx=6, fontSize=12, color="#444").encode(
-        y=alt.Y(f"{category}:N", sort=order), x="count:Q", text="label:N"
-    )
-    # Step sizing: each category gets a fixed 44px band (bar ~ 60% of it) whatever the container does.
-    return (bars + text).properties(title=title, height=alt.Step(44)).configure_scale(bandPaddingInner=0.4)
-
 
 def active_filters() -> dict:
     s = st.session_state
@@ -181,8 +147,11 @@ if not policies:
 
 with st.sidebar:
     st.header("PolicyLens")
-    policy = st.selectbox("Policy", policies, format_func=lambda p: f"#{p['id']} · {p['title']}")
-    pid = policy["id"]
+    # Options are ids, not the policy dicts: a dict option stops matching (and the selection jumps back to the
+    # first policy) as soon as any field of that policy changes between reruns.
+    by_id = {p["id"]: p for p in policies}
+    pid = st.selectbox("Policy", list(by_id), format_func=lambda i: f"#{i} · {by_id[i]['title']}")
+    policy = by_id[pid]
     if st.session_state.get("_pid") != pid:  # filters belong to one policy
         clear_filters()
         st.session_state["_pid"] = pid

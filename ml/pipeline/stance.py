@@ -176,13 +176,21 @@ class ZeroShotNliStanceClassifier(StanceClassifier):
 
 
 def load_stance_classifier(kind: str | None = None, target: str | None = None, allow_download: bool = False):
-    """kind: 'tfidf' or 'zeroshot' (default: POLICYLENS_STANCE_MODEL, else DEFAULT_STANCE_MODEL)."""
+    """kind: 'tfidf', 'zeroshot' or 'ollama' (experimental; default: POLICYLENS_STANCE_MODEL, else
+    DEFAULT_STANCE_MODEL). An unreachable Ollama or a missing Ollama model raises StanceModelUnavailable."""
     kind = (kind or os.environ.get("POLICYLENS_STANCE_MODEL") or DEFAULT_STANCE_MODEL).lower()
     if kind == "tfidf":
         return TfidfLogRegProvisionalStanceClassifier()
     if kind == "zeroshot":
         return ZeroShotNliStanceClassifier(target=target, allow_download=allow_download)
-    raise ValueError(f"unknown stance model {kind!r}; use 'tfidf' or 'zeroshot'")
+    if kind == "ollama":
+        from ml.pipeline.ollama_stance import OllamaStanceClassifier, OllamaUnavailable
+
+        try:
+            return OllamaStanceClassifier()
+        except OllamaUnavailable as e:
+            raise StanceModelUnavailable(str(e)) from e
+    raise ValueError(f"unknown stance model {kind!r}; use 'tfidf', 'zeroshot' or 'ollama'")
 
 
 # Default stance model, except for the MyGov demo (scripts/run_demo.py --mygov), which uses

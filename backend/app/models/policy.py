@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Optional
 
-from sqlalchemy import DateTime, ForeignKey, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, DateTime, ForeignKey, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from backend.app.models.base import Base, TimestampMixin, str_enum
@@ -22,6 +22,17 @@ class PolicyDocument(Base, TimestampMixin):
     description: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     jurisdiction: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
     source_url: Mapped[Optional[str]] = mapped_column(String(2000), nullable=True)
+
+    # Consultation lifecycle: draft -> published -> closed (services/consultations.py). Only a published
+    # consultation inside its opens_at/closes_at window accepts public feedback; drafts are never shown
+    # publicly. Databases from before the lifecycle existed get "draft" for every policy (migration f3b9d1c4a2e6).
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="draft")
+    opens_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    closes_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    updated_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    # True keeps comment text out of every download and report for this consultation (ids and counts
+    # only). Set for local-only research data such as the MyGov GODL comments.
+    text_export_restricted: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
     sections: Mapped[list["PolicySection"]] = relationship(
         back_populates="policy_document", cascade="all, delete-orphan"

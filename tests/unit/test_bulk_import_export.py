@@ -164,3 +164,37 @@ def test_export_empty_policy_produces_header_only(db_session):
     csv_text = export_comments_csv(db_session, policy.id)
     reader = csv.DictReader(io.StringIO(csv_text))
     assert list(reader) == []
+
+
+# ---- upload header check (router) -------------------------------------------
+
+def _upload(client, db_session, payload: bytes):
+    policy = _policy(db_session)
+    return client.post(f"/policies/{policy.id}/comments/bulk-import",
+                       files={"file": ("upload.csv", payload, "text/csv")})
+
+
+def test_upload_of_binary_file_is_rejected_not_reported_as_an_empty_success(client, db_session):
+    r = _upload(client, db_session, b"\xff\xfe\x00\x00\x89PNG\r\n\x1a\n binary junk")
+    assert r.status_code == 422
+    assert "missing required column" in r.json()["error"]["message"]
+    assert db_session.query(ImportRun).count() == 0
+
+
+def test_upload_with_wrong_header_is_rejected(client, db_session):
+    r = _upload(client, db_session, b"text,author\nhello,someone\n")
+    assert r.status_code == 422
+    msg = r.json()["error"]["message"]
+    assert "original_text" in msg and "source_dataset" in msg and "source_record_id" in msg
+
+
+def test_upload_with_header_only_is_an_empty_import(client, db_session):
+    r = _upload(client, db_session, b"original_text,source_dataset,source_record_id\n")
+    assert r.status_code == 201
+    assert r.json()["total_rows"] == 0
+
+
+def test_latin1_upload_with_valid_header_still_imports(client, db_session):
+    payload = "original_text,source_dataset,source_record_id\nLe café est fermé le dimanche.,synthetic,1\n"
+    r = _upload(client, db_session, payload.encode("latin-1"))
+    assert r.status_code == 201 and r.json()["created_count"] == 1

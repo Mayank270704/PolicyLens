@@ -5,11 +5,12 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from backend.app.database import get_db
+from backend.app.services.authz import require_reviewer
 from backend.app.models.comment import Comment
 from backend.app.models.stance import StancePrediction
 from backend.app.schemas.stance import StancePredictionOut
 
-router = APIRouter(tags=["stance"])
+router = APIRouter(tags=["stance"], dependencies=[Depends(require_reviewer)])
 
 
 @router.get("/comments/{comment_id}/stance", response_model=list[StancePredictionOut])

@@ -1,4 +1,5 @@
-"""One command to run the PolicyLens reviewer demo.
+"""One command to run the PolicyLens reviewer demo (an optional, synthetic-data testing launcher).
+The real application is started with `python scripts/run_app.py`.
 
     python scripts/run_demo.py
 
@@ -65,9 +66,10 @@ def wait_for(url: str, timeout: float, proc: subprocess.Popen) -> bool:
     return False
 
 
-def seed(source) -> int:
+def seed(source, restricted: bool = False) -> int:
     """Create the policy and import its comments if it does not exist yet.
-    Returns the policy id. Must run after DATABASE_URL is set."""
+    Returns the policy id. Must run after DATABASE_URL is set. `restricted` marks the policy
+    text_export_restricted (local-only data: no comment text in any download or report)."""
     from sqlalchemy import select
 
     from backend.app import database
@@ -83,7 +85,8 @@ def seed(source) -> int:
             print(f"[demo] using existing policy #{policy.id}: {source.title}")
         else:
             policy = PolicyDocument(title=source.title, description=source.description,
-                                    jurisdiction=source.jurisdiction, source_url=source.source_url)
+                                    jurisdiction=source.jurisdiction, source_url=source.source_url,
+                                    text_export_restricted=restricted)
             db.add(policy)
             db.commit()
             report = import_comments_csv(db, policy.id, source.rows, source_label=source.source_label)
@@ -136,9 +139,14 @@ def main(argv=None) -> int:
         if not port_free(port):
             ap.error(f"port {port} is already in use; pick another with {flag}")
 
+    # Dev auth mode: the demo's read-only dashboard has no sign-in, so the demo API treats requests without a
+    # token as an administrator. Demo/test use only, on synthetic or local data; the real application
+    # (scripts/run_app.py) always enforces sign-in.
     env = {**os.environ, "DATABASE_URL": args.database_url, "PYTHONPATH": str(REPO_ROOT),
            "POLICYLENS_API_URL": f"http://127.0.0.1:{args.api_port}", "USE_TF": "0", "TRANSFORMERS_NO_TF": "1",
-           "DISABLE_SAFETENSORS_CONVERSION": "true"}
+           "DISABLE_SAFETENSORS_CONVERSION": "true", "POLICYLENS_AUTH_MODE": "dev"}
+    if args.offline:  # every loader already uses local_files_only; this also stops any Hub call by a library
+        env.update({"HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1"})
     os.environ.update({"DATABASE_URL": args.database_url})
     sys.path.insert(0, str(REPO_ROOT))
 
@@ -167,7 +175,7 @@ def main(argv=None) -> int:
         source = load_csv_source(args.csv, args.title or args.csv.stem)
     else:
         source = load_csv_source(DEMO_CSV, DEMO_TITLE, DEMO_DESCRIPTION, "Fictional")
-    policy_id = seed(source)
+    policy_id = seed(source, restricted=args.mygov)
 
     if not args.skip_analysis:
         cmd = [sys.executable, "-m", "ml.pipeline.analyze_policy", "--policy-id", str(policy_id)]

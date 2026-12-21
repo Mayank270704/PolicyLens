@@ -30,11 +30,12 @@ from datetime import datetime, timezone
 from typing import Iterable
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from backend.app.models.comment import Comment, CommentSourceAlias, CommentSourceMetadata
 from backend.app.models.import_log import ImportRun
-from backend.app.services.validation import hash_normalized_text, normalize_text
+from backend.app.services import comment_store
 
 REQUIRED_COLUMNS = ("original_text", "source_dataset", "source_record_id")
 MAX_ERRORS_RETAINED = 200  # cap stored error detail; error_count always reports the true total
@@ -83,34 +84,44 @@ def _load_existing_source_keys(db: Session, policy_id: int) -> set[tuple[str, st
     return set(db.execute(stmt).all()) | set(db.execute(alias_stmt).all())
 
 
-def _load_existing_text_hashes(db: Session, policy_id: int) -> dict[str, int]:
-    stmt = select(Comment.normalized_text_hash, Comment.id).where(Comment.policy_document_id == policy_id)
-    return dict(db.execute(stmt).all())
-
-
 def import_comments_csv(
     db: Session,
     policy_id: int,
     rows: Iterable[dict],
     source_label: str,
     batch_size: int = 500,
+    *,
+    import_type: str = "comment_csv",
+    options: dict | None = None,
+    requested_by: str | None = None,
+    prior_errors: list[RowError] | None = None,
 ) -> BulkImportReport:
+    """`prior_errors` are rows a caller already rejected before this call (services/dataset_import.py);
+    they are counted and logged in the same ImportRun. Optional row keys besides REQUIRED_COLUMNS:
+    language, policy_section_id, submitted_at, collection_channel."""
     import_run = ImportRun(
         policy_document_id=policy_id,
-        import_type="comment_csv",
+        import_type=import_type,
         source_label=source_label,
         started_at=datetime.now(timezone.utc),
+        options=options,
+        requested_by=requested_by,
     )
     db.add(import_run)
     db.flush()
 
     existing_source_keys = _load_existing_source_keys(db, policy_id)
-    existing_text_hashes = _load_existing_text_hashes(db, policy_id)
 
     report = BulkImportReport(import_run_id=import_run.id)
+    for e in prior_errors or []:
+        report.total_rows += 1
+        report.error_count += 1
+        if len(report.errors) < MAX_ERRORS_RETAINED:
+            report.errors.append(e)
     batch_counter = 0
 
     for row_number, row in enumerate(rows, start=1):
+        row_number = row.get("_row_number") or row_number  # a caller's own numbering (file line numbers)
         report.total_rows += 1
         batch_counter += 1
 
@@ -128,50 +139,41 @@ def import_comments_csv(
             continue
 
         text = row["original_text"]
-        normalized = normalize_text(text)
-        text_hash = hash_normalized_text(text)
-
-        savepoint = db.begin_nested()
-        try:
-            if text_hash in existing_text_hashes:
-                existing_comment = db.get(Comment, existing_text_hashes[text_hash])
-                existing_comment.multiplicity += 1
-                db.add(
-                    CommentSourceAlias(
-                        comment_id=existing_comment.id,
-                        source_dataset=source_key[0],
-                        source_record_id=source_key[1],
-                    )
-                )
+        error = None
+        # Two tries: if a concurrent writer (the portal, another import) inserted the same text or record in
+        # between, the unique constraints reject this row's savepoint, and the second try (which looks the
+        # record up again in the database) merges into that row or skips it as already imported.
+        for attempt in (1, 2):
+            savepoint = db.begin_nested()
+            try:
+                section_id = row.get("policy_section_id")
+                stored = comment_store.store_submission(
+                    db, policy_id, text, dataset=source_key[0], record_id=source_key[1],
+                    section_id=int(section_id) if section_id not in (None, "") else None,
+                    language=row.get("language") or None, channel=row.get("collection_channel") or None,
+                    submitted_at=row.get("submitted_at") or None, check_source=attempt > 1)
+                savepoint.commit()
+            except (IntegrityError, comment_store.SourceConflict) as e:
+                savepoint.rollback()
+                error = e
+                continue
+            except Exception as e:  # noqa: BLE001 -- intentionally broad: any row-level failure must not abort the import
+                savepoint.rollback()
+                error = e
+                break
+            error = None
+            if stored.duplicate:
+                report.skipped_already_imported_count += 1
+            elif stored.merged:
                 report.incremented_count += 1
             else:
-                comment = Comment(
-                    policy_document_id=policy_id,
-                    policy_section_id=row.get("policy_section_id"),
-                    original_text=text,
-                    normalized_text=normalized,
-                    normalized_text_hash=text_hash,
-                    language=row.get("language") or "unknown",
-                    multiplicity=1,
-                )
-                db.add(comment)
-                db.flush()
-                db.add(
-                    CommentSourceMetadata(
-                        comment_id=comment.id,
-                        source_dataset=source_key[0],
-                        source_record_id=source_key[1],
-                    )
-                )
-                existing_text_hashes[text_hash] = comment.id
                 report.created_count += 1
             existing_source_keys.add(source_key)
-            savepoint.commit()
-        except Exception as e:  # noqa: BLE001 -- intentionally broad: any row-level failure must not abort the import
-            savepoint.rollback()
+            break
+        if error is not None:
             report.error_count += 1
             if len(report.errors) < MAX_ERRORS_RETAINED:
-                report.errors.append(RowError(row_number, f"Unexpected error: {e}", text[:TEXT_SNIPPET_LEN]))
+                report.errors.append(RowError(row_number, f"Unexpected error: {error}", text[:TEXT_SNIPPET_LEN]))
 
         if batch_counter >= batch_size:
             db.commit()

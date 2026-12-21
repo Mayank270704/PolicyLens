@@ -23,7 +23,6 @@ from sqlalchemy.orm import Session
 from backend.app.models.comment import Comment, CommentSourceMetadata
 from backend.app.models.concern import ConcernGroup
 from backend.app.models.policy import PolicyDocument
-from backend.app.models.stance import StancePrediction
 
 
 @dataclass
@@ -41,6 +40,7 @@ class PolicyAnalytics:
     concern_groups_available: bool
     concern_group_count: int
     noise_comment_count: int
+    needs_review_count: int = 0  # model asked for human review; counted in no stance class
     generated_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
 
 
@@ -75,27 +75,26 @@ def compute_policy_analytics(db: Session, policy_id: int) -> PolicyAnalytics:
         "max_multiplicity": max(multiplicities) if multiplicities else 0,
     }
 
-    stance_predictions = []
-    if comment_ids:
-        stance_predictions = db.execute(
-            select(StancePrediction)
-            .where(StancePrediction.comment_id.in_(comment_ids))
-            .order_by(StancePrediction.comment_id, StancePrediction.created_at.desc())
-        ).scalars().all()
-    latest_by_comment: dict[int, StancePrediction] = {}
-    for p in stance_predictions:
-        latest_by_comment.setdefault(p.comment_id, p)
+    # Same rules as the reviewer dashboard and reports (services/review.py): a human label takes precedence
+    # over model predictions, and only the latest clustering run is counted.
+    from backend.app.services.review import latest_clustering_run, resolve_stances
 
+    resolved = resolve_stances(db, comment_ids)
     stance_counts: Counter[str] = Counter()
     exclusion_counts: Counter[str] = Counter()
-    for p in latest_by_comment.values():
-        if p.label:
-            stance_counts[p.label.value if hasattr(p.label, "value") else p.label] += 1
-        elif p.exclusion_code:
-            exclusion_counts[p.exclusion_code.value if hasattr(p.exclusion_code, "value") else p.exclusion_code] += 1
+    review_count = 0
+    for r in resolved.values():  # one bucket per comment, as in services/review.py
+        b = r.bucket
+        if b == "excluded":
+            exclusion_counts[r.exclusion_code] += 1
+        elif b == "needs_review":
+            review_count += 1
+        else:
+            stance_counts[b] += 1
 
-    groups = db.execute(
-        select(ConcernGroup).where(ConcernGroup.policy_document_id == policy_id)
+    run = latest_clustering_run(db, policy_id)
+    groups = [] if run is None else db.execute(
+        select(ConcernGroup).where(ConcernGroup.policy_document_id == policy_id, ConcernGroup.model_version_id == run)
     ).scalars().all()
 
     return PolicyAnalytics(
@@ -105,12 +104,13 @@ def compute_policy_analytics(db: Session, policy_id: int) -> PolicyAnalytics:
         language_distribution=language_distribution,
         submission_timeline=dict(sorted(timeline.items())),
         data_quality=data_quality,
-        stance_available=len(latest_by_comment) > 0,
+        stance_available=len(resolved) > 0,
         stance_distribution=dict(stance_counts),
         exclusion_distribution=dict(exclusion_counts),
-        pending_stance_count=total_comments - len(latest_by_comment),
+        needs_review_count=review_count,
+        pending_stance_count=total_comments - len(resolved),
         concern_groups_available=len(groups) > 0,
-        concern_group_count=len([g for g in groups if not g.is_noise]),
+        concern_group_count=len([g for g in groups if not g.is_noise and not g.is_off_topic]),
         noise_comment_count=sum(g.size for g in groups if g.is_noise),
     )
 

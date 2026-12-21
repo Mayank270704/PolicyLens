@@ -36,6 +36,9 @@ class StancePrediction(Base, TimestampMixin):
     exclusion_code: Mapped[Optional[ExclusionCode]] = mapped_column(str_enum(ExclusionCode), nullable=True)
     confidence: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    # Model asks for human review (ml/pipeline/ollama_stance.REVIEW_REASONS). NULL for every historical row and
+    # for human labels. A review row is never counted as Support/Oppose/Neutral/Unclear.
+    review_reason: Mapped[Optional[str]] = mapped_column(String(40), nullable=True)
 
     source: Mapped[PredictionSource] = mapped_column(str_enum(PredictionSource), nullable=False)
     annotator_or_model_ref: Mapped[str] = mapped_column(String(200), nullable=False)

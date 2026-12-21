@@ -55,3 +55,17 @@ def scan_for_pii(text: str) -> PiiScanResult:
         reasons=reasons,
         redacted_text=redacted if flagged else None,
     )
+
+
+REDACTION_PREFIX = "[redacted-"
+
+
+def mask_pii(text: str | None) -> str:
+    """The text with every recognised pattern replaced by its placeholder (unchanged when none matches).
+    Used on everything shown to reviewers or written to a download -- display text, summaries, keywords,
+    search matches -- so a comment that has not been through the analysis's validation step yet (CSV
+    imports) or a summary stored by an older version never shows a recognised email, phone or id number."""
+    if not text:
+        return text or ""
+    result = scan_for_pii(text)
+    return result.redacted_text if result.flagged else text

@@ -71,3 +71,8 @@ class CommentSourceAlias(Base, TimestampMixin):
     comment_id: Mapped[int] = mapped_column(ForeignKey("comments.id"), nullable=False, index=True)
     source_dataset: Mapped[str] = mapped_column(String(200), nullable=False)
     source_record_id: Mapped[str] = mapped_column(String(200), nullable=False)
+    # The submission's own details: an identical text submitted again keeps its section, channel and date
+    # here (the comment row holds those of the first submission).
+    policy_section_id: Mapped[Optional[int]] = mapped_column(ForeignKey("policy_sections.id"), nullable=True)
+    collection_channel: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    submitted_at: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)

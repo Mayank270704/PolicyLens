@@ -5,16 +5,24 @@ from fastapi import HTTPException
 
 from backend.app.models.comment import Comment
 from backend.app.models.policy import PolicyDocument
-from backend.app.services.authz import CurrentUser, Role, get_current_user, require_role
+from backend.app.services.authz import CurrentUser, Role, default_user, require_role
 from backend.app.services.retention import find_retention_candidates
 from backend.app.services.validation import hash_normalized_text, normalize_text
 
 
 # ---- role-based authorization interface -------------------------------------
 
-def test_default_current_user_is_admin():
-    user = get_current_user()
-    assert user.role == Role.ADMIN
+def test_request_without_token_is_public_by_default(monkeypatch):
+    """Accounts exist now: the application default is enforced authentication, so a request without a
+    token is the public, not an administrator (previously every request was an admin)."""
+    monkeypatch.delenv("POLICYLENS_AUTH_MODE", raising=False)
+    user = default_user()
+    assert user.role == Role.PUBLIC and user.is_anonymous
+
+
+def test_dev_mode_keeps_the_old_admin_default(monkeypatch):
+    monkeypatch.setenv("POLICYLENS_AUTH_MODE", "dev")
+    assert default_user().role == Role.ADMIN
 
 
 def test_require_role_allows_sufficient_role():

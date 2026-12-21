@@ -20,6 +20,7 @@ class PolicyAnalyticsOut(BaseModel):
     concern_group_count: int
     noise_comment_count: int
     generated_at: datetime
+    needs_review_count: int = 0
 
 
 class CrossPolicySummaryOut(BaseModel):

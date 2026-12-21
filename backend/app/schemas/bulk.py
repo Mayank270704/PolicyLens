@@ -21,6 +21,8 @@ class ImportRunOut(BaseModel):
     skipped_count: int
     error_count: int
     errors: list[dict]
+    options: Optional[dict] = None
+    requested_by: Optional[str] = None
 
 
 class BulkImportResponse(BaseModel):

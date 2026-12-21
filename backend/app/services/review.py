@@ -46,6 +46,7 @@ from backend.app.models.sentiment import SentimentPrediction
 from backend.app.models.stance import StancePrediction
 from backend.app.models.summary import Summary
 from backend.app.models.versioning import ModelVersion
+from backend.app.services.privacy import mask_pii
 
 PROVISIONAL_STANCE_NOTE = (
     "Stance shown here is PROVISIONAL model output: it has not been validated against "
@@ -80,15 +81,23 @@ def _stopwords() -> frozenset[str]:
 
 def tokenize(text: str, stopwords: frozenset[str]) -> list[str]:
     tokens = (t.strip("'-") for t in TOKEN_RE.findall(text.lower()))
-    return [t for t in tokens if len(t) > 2 and t not in stopwords]
+    # "redacted-..." is a PII placeholder (services/privacy.py), not a word anyone wrote
+    return [t for t in tokens if len(t) > 2 and t not in stopwords and not t.startswith("redacted")]
 
 
 def display_text(comment: Comment) -> str:
-    """Text safe to show a reviewer: the PII-redacted form when the PII
-    heuristic flagged the comment, otherwise the original text."""
+    """Text safe to show a reviewer: the PII-redacted form when the PII heuristic flagged the comment;
+    otherwise the original text, masked again here, so a comment the validation step has not scanned yet
+    (a CSV import before its first analysis) never shows a recognised email, phone or id number either.
+    Keywords, word counts and search use this text too, never `normalized_text` (which is unmasked)."""
     if comment.pii_flagged and comment.redacted_text_for_display:
         return comment.redacted_text_for_display
-    return comment.original_text
+    return mask_pii(comment.original_text)
+
+
+def masked_summary(text: Optional[str]) -> Optional[str]:
+    """Stored summaries are built from display text, but one stored by an older version may not be."""
+    return None if text is None else mask_pii(text)
 
 
 def snippet(text: str, n: int = SNIPPET_LEN) -> str:
@@ -106,6 +115,17 @@ class ResolvedStance:
     provisional: bool
     annotator_or_model_ref: str
     prediction_id: int
+    review_reason: Optional[str] = None  # a model asked for human review (never set on human labels)
+
+    @property
+    def bucket(self) -> str:
+        """The one dashboard bucket this comment counts in: a stance label (historical Unclear included),
+        "needs_review" or "excluded". Pending comments have no ResolvedStance at all."""
+        if self.exclusion_code:
+            return "excluded"
+        if self.review_reason and self.provisional:
+            return "needs_review"
+        return self.label or "needs_review"
 
 
 @dataclass
@@ -147,6 +167,7 @@ def resolve_stances(db: Session, comment_ids: list[int]) -> dict[int, ResolvedSt
             provisional=is_model,
             annotator_or_model_ref=p.annotator_or_model_ref,
             prediction_id=p.id,
+            review_reason=p.review_reason if is_model else None,
         )
     return out
 
@@ -190,9 +211,17 @@ def group_memberships(db: Session, policy_id: int) -> dict[int, int]:
 
 def _policy_comments(db: Session, policy_id: int, query: Optional[str] = None) -> list[Comment]:
     stmt = select(Comment).where(Comment.policy_document_id == policy_id)
-    for term in (query or "").split():
+    terms = (query or "").split()
+    for term in terms:
+        # a coarse pre-filter in SQL; the match itself is decided on the display text below
         stmt = stmt.where(Comment.original_text.ilike(f"%{term}%"))
-    return list(db.execute(stmt.order_by(Comment.id)).scalars().all())
+    comments = list(db.execute(stmt.order_by(Comment.id)).scalars().all())
+    if terms:
+        # Searching the original text would let a reviewer confirm a masked email or phone number by
+        # searching for it; only the text a reviewer can read is searchable.
+        lowered = [t.lower() for t in terms]
+        comments = [c for c in comments if all(t in display_text(c).lower() for t in lowered)]
+    return comments
 
 
 # ---- overview ----------------------------------------------------------------
@@ -207,12 +236,16 @@ def compute_overview(db: Session, policy_id: int) -> dict:
     human_dist: Counter[str] = Counter()
     provisional_dist: Counter[str] = Counter()
     exclusion_dist: Counter[str] = Counter()
-    for s in stances.values():
-        if s.label:
-            stance_dist[s.label] += 1
-            (provisional_dist if s.provisional else human_dist)[s.label] += 1
-        elif s.exclusion_code:
+    review_dist: Counter[str] = Counter()
+    for s in stances.values():  # each comment counts in exactly one bucket (ResolvedStance.bucket)
+        b = s.bucket
+        if b == "excluded":
             exclusion_dist[s.exclusion_code] += 1
+        elif b == "needs_review":
+            review_dist[s.review_reason or "UNSPECIFIED"] += 1
+        else:
+            stance_dist[b] += 1
+            (provisional_dist if s.provisional else human_dist)[b] += 1
     human_count = sum(1 for s in stances.values() if not s.provisional)
     model_count = sum(1 for s in stances.values() if s.provisional)
 
@@ -249,6 +282,8 @@ def compute_overview(db: Session, policy_id: int) -> dict:
             "human_distribution": dict(human_dist),
             "provisional_distribution": dict(provisional_dist),
             "exclusion_distribution": dict(exclusion_dist),
+            "needs_review_count": sum(review_dist.values()),
+            "review_reason_distribution": dict(review_dist),
             "model_refs": sorted({s.annotator_or_model_ref for s in stances.values() if s.provisional}),
             "note": PROVISIONAL_STANCE_NOTE if model_count > 0 else None,
         },
@@ -262,6 +297,7 @@ def compute_overview(db: Session, policy_id: int) -> dict:
             "model_names": sorted({s.model_name for s in sentiments.values()}),
             "note": "Sentiment is tone from a pretrained model, not stance toward the policy.",
         },
+        "languages": dict(Counter(c.language or "unknown" for c in comments).most_common()),
         "clusters": {
             "available": bool(groups),
             "count": sum(1 for g in groups if not g.is_noise and not g.is_off_topic),
@@ -323,7 +359,7 @@ def compute_clusters(db: Session, policy_id: int) -> dict:
 
     stop = _stopwords()
     keywords = cluster_keywords(
-        {g.id: [comments[c].normalized_text for c in members.get(g.id, []) if c in comments] for g in groups if not g.is_noise},  # off-topic included: its keywords say what it is about
+        {g.id: [display_text(comments[c]) for c in members.get(g.id, []) if c in comments] for g in groups if not g.is_noise},  # off-topic included: its keywords say what it is about
         stop,
     )
 
@@ -347,7 +383,7 @@ def compute_clusters(db: Session, policy_id: int) -> dict:
             "label": _group_label(g, keywords.get(g.id, [])),
             "summary": None if summary is None else {
                 "id": summary.id,
-                "text": summary.text,
+                "text": masked_summary(summary.text),
                 "method": _enum_value(summary.method),
                 "evidence_comment_ids": [e.comment_id for e in summary.evidence_references],
             },
@@ -382,6 +418,7 @@ class CommentFilters:
     sentiment: Optional[str] = None  # a SentimentLabel value or "pending"
     group_id: Optional[int] = None
     provisional: Optional[bool] = None
+    language: Optional[str] = None
 
 
 def filtered_comments(db: Session, policy_id: int, f: CommentFilters):
@@ -398,9 +435,12 @@ def filtered_comments(db: Session, policy_id: int, f: CommentFilters):
                 if s is not None:
                     return False
             elif f.stance == "excluded":
-                if s is None or not s.exclusion_code:
+                if s is None or s.bucket != "excluded":
                     return False
-            elif s is None or s.label != f.stance:
+            elif f.stance == "needs_review":
+                if s is None or s.bucket != "needs_review":
+                    return False
+            elif s is None or s.bucket != f.stance:
                 return False
         if f.provisional is not None and (s is None or s.provisional != f.provisional):
             return False
@@ -412,6 +452,8 @@ def filtered_comments(db: Session, policy_id: int, f: CommentFilters):
             elif sent is None or sent.label != f.sentiment:
                 return False
         if f.group_id is not None and membership.get(c.id) != f.group_id:
+            return False
+        if f.language and (c.language or "unknown") != f.language:
             return False
         return True
 
@@ -460,10 +502,18 @@ def term_frequencies(db: Session, policy_id: int, f: CommentFilters, top_n: int 
     kept, *_ = filtered_comments(db, policy_id, f)
     stop = _stopwords()
     df: Counter[str] = Counter()
+    without_terms = 0
     for c in kept:
-        df.update(set(tokenize(c.normalized_text, stop)))
+        toks = set(tokenize(display_text(c), stop))
+        without_terms += not toks
+        df.update(toks)
     return {
         "comment_count": len(kept),
+        # The tokenizer keeps Latin-script words only, so comments written in another script (e.g.
+        # Devanagari) contribute nothing; say how many, rather than imply full coverage.
+        "comments_without_terms": without_terms,
+        "coverage_note": "Keywords are Latin-script (English) words only, with common English and generic policy "
+                         "words removed. Comments in other scripts, such as Devanagari, are not represented.",
         "terms": [{"term": t, "count": n} for t, n in sorted(df.items(), key=lambda x: (-x[1], x[0]))[:top_n]],
     }
 
@@ -500,7 +550,7 @@ def comment_detail(db: Session, comment_id: int) -> Optional[dict]:
         ).scalar_one_or_none()
         group = {
             "id": g.id, "size": g.size, "is_noise": g.is_noise, "is_off_topic": g.is_off_topic, "method": g.method,
-            "summary_text": summary.text if summary else None,
+            "summary_text": masked_summary(summary.text) if summary else None,
             "representative_rank": is_rep,
         }
     meta = c.source_metadata
@@ -508,7 +558,7 @@ def comment_detail(db: Session, comment_id: int) -> Optional[dict]:
         "id": c.id,
         "policy_document_id": c.policy_document_id,
         "text": display_text(c),
-        "text_is_redacted": bool(c.pii_flagged and c.redacted_text_for_display),
+        "text_is_redacted": display_text(c) != c.original_text,
         "language": c.language,
         "multiplicity": c.multiplicity,
         "validation_status": c.validation_status,
@@ -521,6 +571,7 @@ def comment_detail(db: Session, comment_id: int) -> Optional[dict]:
         "resolved_stance": None if resolved is None else {
             "label": resolved.label, "exclusion_code": resolved.exclusion_code, "source": resolved.source,
             "provisional": resolved.provisional, "annotator_or_model_ref": resolved.annotator_or_model_ref,
+            "review_reason": resolved.review_reason, "needs_review": resolved.bucket == "needs_review",
         },
         "stance_history": [
             {
@@ -528,7 +579,7 @@ def comment_detail(db: Session, comment_id: int) -> Optional[dict]:
                 "confidence": p.confidence, "notes": p.notes, "source": _enum_value(p.source),
                 "provisional": _enum_value(p.source) == PredictionSource.MODEL.value,
                 "annotator_or_model_ref": p.annotator_or_model_ref, "pass_number": p.pass_number,
-                "created_at": p.created_at,
+                "created_at": p.created_at, "review_reason": p.review_reason,
             }
             for p in stance_rows
         ],
@@ -539,4 +590,19 @@ def comment_detail(db: Session, comment_id: int) -> Optional[dict]:
         ],
         "group": group,
         "provisional_stance_note": PROVISIONAL_STANCE_NOTE if resolved and resolved.provisional else None,
+        "sections": _comment_sections(db, c),
     }
+
+
+def _comment_sections(db: Session, c: Comment) -> list[dict]:
+    """The policy sections the submissions merged into this comment were made against."""
+    from backend.app.models.policy import PolicySection
+    from backend.app.services.section_analysis import explicit_sections
+
+    per = explicit_sections(db, [c]).get(c.id, {})
+    out = []
+    for sid, n in sorted(per.items()):
+        s = db.get(PolicySection, sid)
+        if s is not None:
+            out.append({"section_id": sid, "label": s.section_label, "submissions": n})
+    return out

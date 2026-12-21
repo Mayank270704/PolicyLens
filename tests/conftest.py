@@ -36,11 +36,18 @@ def db_session():
 
 
 @pytest.fixture
-def client(db_session):
+def client(db_session, monkeypatch):
     """A FastAPI TestClient wired to the isolated db_session above via
     dependency override -- the app's own lifespan/init_db (which would
     touch the real default database file) is never triggered, since this
-    fixture does not enter TestClient as a context manager."""
+    fixture does not enter TestClient as a context manager.
+
+    Runs in the explicit dev auth mode (POLICYLENS_AUTH_MODE=dev: a request
+    without a token is an administrator), which is what every request was
+    before accounts existed; these tests exercise functionality, not access
+    control. Access control is tested with `app_client` below, which runs
+    with authentication enforced, as scripts/run_app.py does."""
+    monkeypatch.setenv("POLICYLENS_AUTH_MODE", "dev")
     from fastapi.testclient import TestClient
 
     from backend.app.database import get_db
@@ -54,4 +61,37 @@ def client(db_session):
     try:
         yield test_client
     finally:
+        app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def app_client(db_session, monkeypatch):
+    """TestClient with authentication ENFORCED (the application default) and a working analysis job
+    runner bound to the isolated database. The runner's pipeline is replaced per test via
+    `app_client.app.state.job_runner._analyze` when a test needs it."""
+    monkeypatch.setenv("POLICYLENS_AUTH_MODE", "enforced")
+    monkeypatch.setenv("POLICYLENS_SETUP_TOKEN", "test-setup-token-123")
+    from fastapi.testclient import TestClient
+    from sqlalchemy.orm import sessionmaker
+
+    from backend.app.database import get_db
+    from backend.app.main import app
+    from backend.app.services import auth as auth_svc
+    from backend.app.services import feedback as feedback_svc
+    from backend.app.services.analysis_jobs import AnalysisJobRunner
+
+    def _override_get_db():
+        yield db_session
+
+    factory = sessionmaker(bind=db_session.get_bind(), autocommit=False, autoflush=False)
+    app.dependency_overrides[get_db] = _override_get_db
+    app.state.job_runner = AnalysisJobRunner(factory)
+    auth_svc.throttle._failures.clear()
+    feedback_svc.rate_limiter._hits.clear()
+    test_client = TestClient(app)
+    try:
+        yield test_client
+    finally:
+        app.state.job_runner.stop()
+        del app.state.job_runner
         app.dependency_overrides.clear()

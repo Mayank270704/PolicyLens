@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Optional
 
-from sqlalchemy import Boolean, ForeignKey, String
+from sqlalchemy import Boolean, ForeignKey, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from backend.app.models.base import Base, TimestampMixin
@@ -17,22 +17,24 @@ class SubmitterContact(Base, TimestampMixin):
     `services/retrieval.py`, or `scripts/annotation/`'s CSV schema
     references this table, by construction -- a research export built
     from `Comment`/`StancePrediction`/`ConcernGroup` structurally cannot
-    leak a contact field that was never selected or joined. This table
-    is not yet populated by any endpoint (no live submission form collects
-    contact info in this phase); it exists as the schema-level contract
-    for where that information WOULD go if a future form adds it, so that
-    "where does contact info live" is answered before it's ever needed,
-    not improvised later under time pressure.
+    leak a contact field that was never selected or joined. It is
+    written only by the public feedback form (routers/public.py), and only
+    when the citizen ticks the consent box; it is readable only by
+    administrators.
 
-    One-to-one with Comment, nullable fields: a comment can exist with no
+    Optional per submission, nullable fields: a comment can exist with no
     contact record at all, which is the expected common case for most
     collection channels (e.g. historical datasets with no submitter
     contact info available at all)."""
 
     __tablename__ = "submitter_contacts"
+    __table_args__ = (UniqueConstraint("comment_id", "submission_ref", name="uq_contact_per_submission"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    comment_id: Mapped[int] = mapped_column(ForeignKey("comments.id"), unique=True, nullable=False)
+    comment_id: Mapped[int] = mapped_column(ForeignKey("comments.id"), nullable=False, index=True)
+    # The public-portal receipt of the submission these details came with. Identical texts are merged into
+    # one Comment (multiplicity), so one comment can carry several submitters' details.
+    submission_ref: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
 
     email: Mapped[Optional[str]] = mapped_column(String(320), nullable=True)
     display_name: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)

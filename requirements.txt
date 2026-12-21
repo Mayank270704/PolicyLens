@@ -12,7 +12,7 @@ fastapi==0.121.0
 uvicorn==0.38.0
 sqlalchemy==2.0.43
 pydantic==2.11.8
-alembic==1.19.1   # installed, available for a future migrations setup; not yet wired in (see docs/backend/DEVELOPER_GUIDE.md)
+alembic==1.19.1   # init_db() migrates every database to head at startup (docs/backend/MIGRATIONS_GUIDE.md)
 httpx==0.28.1     # used by FastAPI's TestClient in tests, not for outbound calls
 pypdf==6.0.0
 beautifulsoup4==4.12.3
@@ -39,3 +39,12 @@ pandas==3.0.5
 requests==2.32.5
 transformers==4.57.1   # pretrained sentiment (Cardiff Twitter RoBERTa) + MiniLM embeddings; run with USE_TF=0 (set automatically)
 torch==2.8.0           # CPU build is enough
+
+# --- Application (scripts/run_app.py, frontend/app/) ---
+# Already present in the development environment; no new download. Password hashing uses the standard library
+# (hashlib.scrypt), so no extra package is needed for it.
+matplotlib==3.10.5     # printable PDF report (backend/app/services/reporting.py) and the synthetic test PDF
+
+# --- Verification scripts only (scripts/verification/; not needed to run the application) ---
+psutil==6.1.0          # process and port checks in the launcher/acceptance scripts
+websocket-client==1.8.0  # drives headless Chrome over the DevTools protocol (app_browser_check.py)

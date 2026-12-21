@@ -22,16 +22,19 @@ from backend.app.models.base import Base  # noqa: E402
 # access to the values within the .ini file in use.
 config = context.config
 
-# Interpret the config file for Python logging.
-# This line sets up loggers basically.
-if config.config_file_name is not None:
+# When the app migrates itself at startup (backend.app.database.init_db), it hands over its own
+# connection and must keep its logging setup: fileConfig would disable uvicorn's existing loggers.
+_app_connection = config.attributes.get("connection")
+
+# Interpret the config file for Python logging (command-line alembic only).
+if config.config_file_name is not None and _app_connection is None:
     fileConfig(config.config_file_name)
 
 # The actual DB URL always comes from backend.app.config.get_settings()
 # (which reads the DATABASE_URL env var, same as the running app) --
 # never from a hardcoded value in alembic.ini, so migrations are always
 # run against whichever database the app itself would connect to.
-config.set_main_option("sqlalchemy.url", get_settings().database_url)
+config.set_main_option("sqlalchemy.url", get_settings().database_url.replace("%", "%%"))
 
 target_metadata = Base.metadata
 
@@ -72,6 +75,12 @@ def run_migrations_online() -> None:
     and associate a connection with the context.
 
     """
+    if _app_connection is not None:
+        context.configure(connection=_app_connection, target_metadata=target_metadata)
+        with context.begin_transaction():
+            context.run_migrations()
+        return
+
     connectable = engine_from_config(
         config.get_section(config.config_ini_section, {}),
         prefix="sqlalchemy.",

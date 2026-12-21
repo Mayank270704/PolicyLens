@@ -10,6 +10,9 @@ class StancePredictionResult:
     exclusion_code: str | None
     confidence: float
     model_version_string: str
+    # Set when the model wants a person to decide (e.g. AMBIGUOUS, POSSIBLY_OFF_TOPIC). Then `label` may be
+    # None, or keep the model's stance for reference; either way the comment counts as "needs review".
+    review_reason: str | None = None
 
 
 class StanceClassifier(ABC):
