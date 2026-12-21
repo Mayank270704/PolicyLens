@@ -33,10 +33,26 @@ def pct(n: int, total: int) -> str:
     return f"{(100 * n / total):.0f}%" if total else "–"
 
 
+NEEDS_REVIEW = "Needs review"
+
+
 def stance_badge(label: str | None, provisional: bool | None) -> str:
     if not label:
         return "—"
+    if label == NEEDS_REVIEW:  # a review status, not a stance, so it is never marked provisional
+        return label
     return f"{label} (provisional)" if provisional else label
+
+
+def resolved_stance_badge(rs: dict | None, pending: str = "Pending") -> str:
+    """Badge for a comment detail's resolved_stance. A model row flagged for review shows Needs review even
+    when it kept a tentative label; a human decision clears the flag server-side. Exclusion codes,
+    provisional marks and the legacy Unclear label display as before."""
+    if not rs:
+        return pending
+    if rs.get("needs_review"):
+        return NEEDS_REVIEW
+    return stance_badge(rs.get("label") or rs.get("exclusion_code"), rs.get("provisional"))
 
 
 def bar_chart(df: pd.DataFrame, category: str, order: list[str], colors: list[str], title: str,

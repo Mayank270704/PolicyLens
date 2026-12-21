@@ -26,7 +26,7 @@ def page() -> None:
     status = state.call(api.analysis_status, pid, quiet=True)
     if not c or not ov:
         return
-    ui.header(c["title"], c.get("description") and c["description"][:220], eyebrow=f"Consultation #{pid}")
+    ui.header(c["title"], c.get("description"), eyebrow=f"Consultation #{pid}")
     ui.show_badges(ui.badge(c["status"]), ui.kv("Public feedback", "open" if c["accepting_feedback"] else "not accepting"),
                    *([ui.kv("Jurisdiction", c["jurisdiction"])] if c.get("jurisdiction") else []))
     _freshness_banner(status, ov)
@@ -82,12 +82,16 @@ def _overview(ov: dict, status) -> None:
     c = st.columns(4)
     c[0].metric("Sentiment coverage", ui.pct(sent["scored_count"], n), border=True,
                 help=f"{sent['scored_count']} of {n} comments have a sentiment score.")
-    labelled = stance["human_labelled_count"] + stance["provisional_count"]
-    c[1].metric("Stance coverage", ui.pct(labelled, n), border=True,
-                help=f"{labelled} of {n} comments have a stance (human or provisional model).")
-    c[2].metric("Human stance labels", stance["human_labelled_count"], border=True,
-                help="Human labels always take precedence over model predictions.")
-    c[3].metric("Model stance (provisional)", stance["provisional_count"], border=True)
+    assigned = sum(stance["distribution"].values())
+    reviewed = sum(stance["human_distribution"].values())
+    provisional = sum(stance["provisional_distribution"].values())
+    c[1].metric("Stance processed", ui.pct(n - stance["pending_count"], n), border=True,
+                help="Includes labels, exclusions and requests for review. This measures processing coverage.")
+    c[2].metric("Stance assigned", f"{assigned:,} / {n:,}", border=True,
+                help="Includes any historical Unclear labels. Human decisions take precedence.")
+    c[3].metric("Needs review", stance.get("needs_review_count", 0), border=True)
+    st.caption(f"Assigned by a person · {reviewed:,}   |   Provisional model labels · {provisional:,}   |   "
+               f"Excluded · {sum(stance['exclusion_distribution'].values()):,}   |   Pending · {stance['pending_count']:,}")
 
     left, right = st.columns(2, gap="large")
     with left:
@@ -257,7 +261,56 @@ def _esc(text: str) -> str:
 
 # ---- concerns -----------------------------------------------------------------------------------
 
+def _topic_browser(api, pid: int) -> None:
+    """Cross-language topic mentions are a separate, overlapping view of the comments."""
+    data = state.call(api.terms, pid, top_n=1)
+    if not data:
+        return
+    if "topics" not in data:
+        st.info("Restart the updated API to browse multilingual topics.")
+        return
+    total = data["comment_count"]
+    if not total:
+        ui.empty("There are no comments to browse.")
+        return
+    matched = data["comments_with_topics"]
+    unmatched = total - matched
+    st.caption(f"{matched:,} of {total:,} comments match at least one topic. This view uses a small dictionary "
+               "of English, Hindi and Hinglish terms. A comment can mention several topics. A missing match "
+               "does not imply that a comment is off-topic.")
+    options = {r["name"]: f"{r['name']} ({r['count']:,})" for r in data["topics"]}
+    if options:
+        st.dataframe(pd.DataFrame([{"Topic": r["name"], "Comments": r["count"],
+                                    "Matched words": ", ".join(r["terms"])} for r in data["topics"]]),
+                     hide_index=True, width="stretch")
+    if unmatched:
+        options["unmatched"] = f"No dictionary match ({unmatched:,})"
+    topic = st.selectbox("Read comments by topic", list(options), format_func=options.get,
+                         key=f"x_topic_{pid}")
+    if not topic:
+        return
+    counts = {r["name"]: r["count"] for r in data["topics"]}
+    page_count = max(1, (counts.get(topic, unmatched) + 7) // 8)
+    page = 1
+    if page_count > 1:
+        page = st.number_input("Page", min_value=1, max_value=page_count, step=1,
+                               key=f"x_topic_page_{pid}_{topic}_{page_count}")
+    body = state.call(api.comments, pid, page=page, page_size=8, topic=topic)
+    if not body:
+        return
+    for row in body["items"]:
+        col, action = st.columns([0.84, 0.16], vertical_alignment="center")
+        col.text(f"#{row['id']} · {row['language'] or 'Unknown'}  |  {row['snippet']}")
+        if action.button("Open", key=f"x_topic_open_{pid}_{row['id']}", width="stretch"):
+            open_comment(row["id"])
+
+
 def _concerns(api, pid: int) -> None:
+    mode = st.radio("Explore concerns", ["Similarity clusters", "Topics across languages"],
+                    horizontal=True, key=f"x_topic_view_{pid}")
+    if mode == "Topics across languages":
+        _topic_browser(api, pid)
+        return
     body = state.call(api.clusters, pid)
     if not body:
         return
@@ -270,6 +323,8 @@ def _concerns(api, pid: int) -> None:
                f"over {cfg.get('n_comments', '?')} comments. Groups come from text similarity only — stance is never an "
                "input. Summaries are extractive: they quote the comments nearest each group's centre, word for word, "
                "and list them as evidence.")
+    st.caption("Group titles show up to two dictionary topics mentioned by at least two comments each, "
+               "or the most distinctive words. The counts can overlap.")
     if cfg.get("embedding_model") == "tfidf-svd":
         st.warning("These groups used the documented TF-IDF + SVD fallback because the pretrained embedding model was "
                    "not available; they reflect shared words more than shared meaning.")
@@ -328,20 +383,21 @@ def _keywords(api, pid: int, ov: dict) -> None:
     terms = state.call(api.terms, pid, top_n=80, **filters)
     if not terms:
         return
+    covered = terms["comment_count"] - terms["comments_without_terms"]
+    st.caption(f"{covered:,} of {terms['comment_count']:,} filtered comments contributed keywords. "
+               "Word size reflects the number of distinct comments mentioning the term.")
     if not terms["terms"]:
         ui.empty("No keywords for these filters.")
         return
-    st.caption(f"Most frequent terms across {terms['comment_count']} comment(s); size = number of comments using the "
-               "term (each comment counts once).")
     st.html(term_cloud_html(terms["terms"]))
     left, right = st.columns([0.5, 0.5])
-    left.dataframe(pd.DataFrame(terms["terms"][:25]).rename(columns={"term": "Term", "count": "Comments"}),
+    left.dataframe(pd.DataFrame(terms["terms"]).rename(columns={"term": "Term", "count": "Comments"}),
                    hide_index=True, width="stretch")
     with right:
         st.info(terms.get("coverage_note") or "", icon=":material/translate:")
         if terms.get("comments_without_terms"):
             st.caption(f"{terms['comments_without_terms']} of {terms['comment_count']} comment(s) contributed no keyword "
-                       "(another script, or only common words).")
+                       "(for example, only filler words or an unsupported script).")
 
 
 # ---- sections ---------------------------------------------------------------------------------

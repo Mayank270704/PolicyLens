@@ -102,7 +102,15 @@ class TermCount(BaseModel):
     count: int
 
 
+class TopicCount(BaseModel):
+    name: str
+    count: int
+    terms: list[str]
+
+
 class TermFrequenciesOut(BaseModel):
+    comments_with_topics: int
+    topics: list[TopicCount]
     comment_count: int
     terms: list[TermCount]
     comments_without_terms: int = 0

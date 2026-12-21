@@ -108,7 +108,7 @@ def section_breakdown(db: Session, policy_id: int) -> dict:
     def add(bucket: dict, c: Comment) -> None:
         bucket["comments"] += 1
         st = stances.get(c.id)
-        bucket["stance"][(st.label or f"Excluded: {st.exclusion_code}") if st else "Pending"] += 1
+        bucket["stance"][st.display_key() if st else "Pending"] += 1
         se = sentiments.get(c.id)
         bucket["sentiment"][se.label if se else "Pending"] += 1
 

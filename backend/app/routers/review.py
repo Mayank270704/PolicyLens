@@ -39,9 +39,10 @@ def _filters(
     group_id: Optional[int] = None,
     provisional: Optional[bool] = Query(default=None, description="true: model stance only; false: human stance only"),
     language: Optional[str] = Query(default=None, max_length=20),
+    topic: Optional[str] = Query(default=None, max_length=100, description="Topic name from terms, or unmatched"),
 ) -> svc.CommentFilters:
     return svc.CommentFilters(query=q, stance=stance, sentiment=sentiment, group_id=group_id, provisional=provisional,
-                              language=language)
+                              language=language, topic=topic)
 
 
 @router.get("/policies/{policy_id}/review/overview", response_model=ReviewOverviewOut)

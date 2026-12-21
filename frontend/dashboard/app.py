@@ -26,6 +26,7 @@ from frontend.dashboard.charts import (  # noqa: E402
     STANCE_ORDER,
     bar_chart,
     pct,  # noqa: F401
+    resolved_stance_badge,
     stance_badge,
 )
 from frontend.dashboard.term_cloud import term_cloud_html  # noqa: E402
@@ -95,7 +96,7 @@ def render_comment_detail(comment_id: int) -> None:
     rs = d["resolved_stance"]
     sent = d["sentiment_history"][-1] if d["sentiment_history"] else None
     c1, c2, c3 = st.columns(3)
-    c1.metric("Stance", stance_badge((rs or {}).get("label") or (rs or {}).get("exclusion_code"), (rs or {}).get("provisional")) if rs else "Pending")
+    c1.metric("Stance", resolved_stance_badge(rs))
     c2.metric("Sentiment (tone)", f"{sent['label']} · {sent['score']:.2f}" if sent else "Not scored")
     c3.metric("Cluster", ("Off-topic" if d["group"].get("is_off_topic") else
                           f"#{d['group']['id']}" + (" (noise)" if d["group"]["is_noise"] else "")) if d["group"] else "—")

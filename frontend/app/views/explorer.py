@@ -8,7 +8,9 @@ import pandas as pd
 import streamlit as st
 
 from frontend.app import nav, state, ui
-from frontend.dashboard.charts import SENTIMENT_ORDER, STANCE_FILTER_NAMES, STANCE_ORDER, stance_badge
+from frontend.dashboard.charts import (
+    SENTIMENT_ORDER, STANCE_FILTER_NAMES, STANCE_ORDER, resolved_stance_badge, stance_badge,
+)
 
 PAGE_SIZE = 25
 KEYS = ("x_fx_query", "x_fx_stance", "x_fx_source", "x_fx_sent", "x_fx_group", "x_fx_lang")
@@ -122,9 +124,7 @@ def render_comment(comment_id: int) -> None:
     rs = d["resolved_stance"]
     sent = d["sentiment_history"][-1] if d["sentiment_history"] else None
     c = st.columns(3)
-    c[0].metric("Stance", ("Needs review" if (rs or {}).get("needs_review") else
-                           stance_badge((rs or {}).get("label") or (rs or {}).get("exclusion_code"),
-                                        (rs or {}).get("provisional"))) if rs else "Pending (not analysed)")
+    c[0].metric("Stance", resolved_stance_badge(rs, pending="Pending (not analysed)"))
     c[1].metric("Sentiment (tone)", f"{sent['label']} · {sent['score']:.2f}" if sent else "Not scored")
     g = d["group"]
     c[2].metric("Concern group", ("Off-topic" if g["is_off_topic"] else "Unassigned" if g["is_noise"] else f"#{g['id']}")

@@ -31,7 +31,6 @@ a production deployment would materialize the resolved stance per comment.
 from __future__ import annotations
 
 import math
-import re
 from collections import Counter
 from dataclasses import dataclass
 from typing import Iterable, Optional
@@ -46,6 +45,7 @@ from backend.app.models.sentiment import SentimentPrediction
 from backend.app.models.stance import StancePrediction
 from backend.app.models.summary import Summary
 from backend.app.models.versioning import ModelVersion
+from backend.app.services.concern_terms import stop_words, tokenize, topic_matches
 from backend.app.services.privacy import mask_pii
 
 PROVISIONAL_STANCE_NOTE = (
@@ -57,7 +57,6 @@ PROVISIONAL_STANCE_NOTE = (
 SNIPPET_LEN = 240
 # Canonical display order: positive pole, neutral midpoint, negative pole.
 SENTIMENT_ORDER = ("Positive", "Neutral", "Negative")
-TOKEN_RE = re.compile(r"[a-z][a-z'\-]{2,}")
 # Domain-generic words that dominate every policy-comment corpus and say
 # nothing about a particular policy; removed on top of sklearn's English list.
 EXTRA_STOPWORDS = frozenset({
@@ -76,13 +75,7 @@ def _enum_value(v) -> Optional[str]:
 def _stopwords() -> frozenset[str]:
     from sklearn.feature_extraction.text import ENGLISH_STOP_WORDS  # lazy: keeps API import light
 
-    return frozenset(ENGLISH_STOP_WORDS) | EXTRA_STOPWORDS
-
-
-def tokenize(text: str, stopwords: frozenset[str]) -> list[str]:
-    tokens = (t.strip("'-") for t in TOKEN_RE.findall(text.lower()))
-    # "redacted-..." is a PII placeholder (services/privacy.py), not a word anyone wrote
-    return [t for t in tokens if len(t) > 2 and t not in stopwords and not t.startswith("redacted")]
+    return stop_words(frozenset(ENGLISH_STOP_WORDS) | EXTRA_STOPWORDS)
 
 
 def display_text(comment: Comment) -> str:
@@ -126,6 +119,15 @@ class ResolvedStance:
         if self.review_reason and self.provisional:
             return "needs_review"
         return self.label or "needs_review"
+
+    def display_key(self, *, raw_exclusion: bool = False) -> str:
+        """Use the resolved decision even when a flagged candidate label is retained."""
+        bucket = self.bucket
+        if bucket == "needs_review":
+            return "Needs review"
+        if bucket == "excluded" and self.exclusion_code:
+            return self.exclusion_code if raw_exclusion else f"Excluded: {self.exclusion_code}"
+        return bucket
 
 
 @dataclass
@@ -311,9 +313,19 @@ def compute_overview(db: Session, policy_id: int) -> dict:
 # ---- clusters ----------------------------------------------------------------
 
 def cluster_keywords(member_texts: dict[int, list[str]], stopwords: frozenset[str], top_n: int = 8) -> dict[int, list[str]]:
-    """Class-based TF-IDF: a term scores high for a group when it is frequent
-    inside that group and appears in few other groups."""
-    counts = {gid: Counter(tok for t in texts for tok in tokenize(t, stopwords)) for gid, texts in member_texts.items()}
+    return _cluster_features(member_texts, stopwords, top_n)[0]
+
+
+def _cluster_features(member_texts: dict[int, list[str]], stopwords: frozenset[str], top_n: int = 8):
+    """Rank keywords by class TF-IDF and count dictionary mentions once per comment."""
+    counts: dict[int, Counter[str]] = {}
+    topics: dict[int, Counter[str]] = {}
+    for gid, texts in member_texts.items():
+        counts[gid], topics[gid] = Counter(), Counter()
+        for text in texts:
+            terms = set(tokenize(text, stopwords))
+            counts[gid].update(terms)
+            topics[gid].update(topic_matches(terms).keys())
     n_groups = max(1, len(counts))
     df: Counter[str] = Counter()
     for c in counts.values():
@@ -326,14 +338,17 @@ def cluster_keywords(member_texts: dict[int, list[str]], stopwords: frozenset[st
             key=lambda x: (-x[1], x[0]),
         )
         out[gid] = [t for t, _ in scored[:top_n]]
-    return out
+    return out, topics
 
 
-def _group_label(g: ConcernGroup, keywords: list[str]) -> str:
+def _group_label(g: ConcernGroup, keywords: list[str], topics: Counter[str]) -> str:
     if g.is_noise:
         return "Unassigned (noise)"
     if g.is_off_topic:
         return "Off-topic (low similarity to policy text)"
+    repeated = [(t, n) for t, n in sorted(topics.items(), key=lambda item: (-item[1], item[0])) if n >= 2]
+    if repeated:
+        return "Mentions " + " · ".join(f"{t} ({n})" for t, n in repeated[:2])
     return ", ".join(keywords[:3])
 
 
@@ -358,7 +373,7 @@ def compute_clusters(db: Session, policy_id: int) -> dict:
         members.setdefault(gid, []).append(cid)
 
     stop = _stopwords()
-    keywords = cluster_keywords(
+    keywords, topics = _cluster_features(
         {g.id: [display_text(comments[c]) for c in members.get(g.id, []) if c in comments] for g in groups if not g.is_noise},  # off-topic included: its keywords say what it is about
         stop,
     )
@@ -372,7 +387,7 @@ def compute_clusters(db: Session, policy_id: int) -> dict:
         reps = db.execute(
             select(RepresentativeComment).where(RepresentativeComment.group_id == g.id).order_by(RepresentativeComment.rank)
         ).scalars().all()
-        stance_mix = Counter(stances[c].label or stances[c].exclusion_code for c in ids if c in stances)
+        stance_mix = Counter(stances[c].display_key(raw_exclusion=True) for c in ids if c in stances)
         out.append({
             "id": g.id,
             "size": g.size,
@@ -380,7 +395,7 @@ def compute_clusters(db: Session, policy_id: int) -> dict:
             "is_off_topic": g.is_off_topic,
             "method": g.method,
             "keywords": keywords.get(g.id, []),
-            "label": _group_label(g, keywords.get(g.id, [])),
+            "label": _group_label(g, keywords.get(g.id, []), topics.get(g.id, Counter())),
             "summary": None if summary is None else {
                 "id": summary.id,
                 "text": masked_summary(summary.text),
@@ -419,6 +434,7 @@ class CommentFilters:
     group_id: Optional[int] = None
     provisional: Optional[bool] = None
     language: Optional[str] = None
+    topic: Optional[str] = None
 
 
 def filtered_comments(db: Session, policy_id: int, f: CommentFilters):
@@ -427,6 +443,8 @@ def filtered_comments(db: Session, policy_id: int, f: CommentFilters):
     stances = resolve_stances(db, ids)
     sentiments = resolve_sentiments(db, ids)
     membership = group_memberships(db, policy_id)
+
+    stop = _stopwords() if f.topic else frozenset()
 
     def keep(c: Comment) -> bool:
         s = stances.get(c.id)
@@ -455,6 +473,9 @@ def filtered_comments(db: Session, policy_id: int, f: CommentFilters):
             return False
         if f.language and (c.language or "unknown") != f.language:
             return False
+        if f.topic:
+            matches = topic_matches(set(tokenize(display_text(c), stop)))
+            return not matches if f.topic == "unmatched" else f.topic in matches
         return True
 
     kept = [c for c in comments if keep(c)]
@@ -473,7 +494,7 @@ def _row(c: Comment, stances, sentiments, membership) -> dict:
         "pii_flagged": c.pii_flagged,
         "source_dataset": meta.source_dataset if meta else None,
         "source_record_id": meta.source_record_id if meta else None,
-        "stance": (s.label or (f"Excluded: {s.exclusion_code}" if s.exclusion_code else None)) if s else None,
+        "stance": s.display_key() if s else None,
         "stance_source": s.source if s else None,
         "stance_provisional": s.provisional if s else None,
         "sentiment": sent.label if sent else None,
@@ -503,17 +524,29 @@ def term_frequencies(db: Session, policy_id: int, f: CommentFilters, top_n: int 
     stop = _stopwords()
     df: Counter[str] = Counter()
     without_terms = 0
+    topic_counts: Counter[str] = Counter()
+    evidence: dict[str, Counter[str]] = {}
+    matched = 0
     for c in kept:
         toks = set(tokenize(display_text(c), stop))
         without_terms += not toks
         df.update(toks)
+        matches = topic_matches(toks)
+        matched += bool(matches)
+        for name, terms in matches.items():
+            topic_counts[name] += 1
+            evidence.setdefault(name, Counter()).update(terms)
     return {
         "comment_count": len(kept),
-        # The tokenizer keeps Latin-script words only, so comments written in another script (e.g.
-        # Devanagari) contribute nothing; say how many, rather than imply full coverage.
         "comments_without_terms": without_terms,
-        "coverage_note": "Keywords are Latin-script (English) words only, with common English and generic policy "
-                         "words removed. Comments in other scripts, such as Devanagari, are not represented.",
+        "coverage_note": "English, Roman Hindi and Devanagari Hindi are supported. Common filler words are "
+                         "removed. Each distinct comment counts once per term.",
+        "comments_with_topics": matched,
+        "topics": [
+            {"name": name, "count": count,
+             "terms": sorted(evidence[name], key=lambda t: (-evidence[name][t], t))}
+            for name, count in sorted(topic_counts.items(), key=lambda t: (-t[1], t[0]))
+        ],
         "terms": [{"term": t, "count": n} for t, n in sorted(df.items(), key=lambda x: (-x[1], x[0]))[:top_n]],
     }
 

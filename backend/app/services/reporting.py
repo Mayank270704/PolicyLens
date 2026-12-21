@@ -243,8 +243,7 @@ def comments_csv(db: Session, policy_id: int) -> str:
                ";".join(str(sid) for sid in sorted(explicit.get(c.id, {}))),
                c.validation_status, c.pii_flagged, se.label if se else "", round(se.score, 4) if se else "",
                se.model_name if se else "",
-               ("Needs review" if s.bucket == "needs_review" else s.label or f"Excluded: {s.exclusion_code}")
-               if s else "", s.source if s else "",
+               s.display_key() if s else "", s.source if s else "",
                s.provisional if s else "", s.annotator_or_model_ref if s else "", membership.get(c.id, ""),
                (s.review_reason or "") if s else ""]
         if include_text:
