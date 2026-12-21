@@ -1,0 +1,82 @@
+{
+  "inventory": {
+    "annotation_pool": 541,
+    "source_comments_covered": 550,
+    "pilot_items_excluded": 49,
+    "main_items": 492,
+    "already_selected": 250,
+    "remaining": 242,
+    "remaining_by_script": {
+      "Latin": 242
+    },
+    "remaining_by_stratum": {
+      "latin|long|flagged": 23,
+      "latin|long|plain": 58,
+      "latin|medium|flagged": 4,
+      "latin|medium|plain": 76,
+      "latin|short|flagged": 6,
+      "latin|short|plain": 75
+    },
+    "remaining_by_pii_handling": {
+      "AUTO_REDACT": 5,
+      "MANUAL_REVIEW": 8,
+      "NONE": 229
+    },
+    "remaining_possible_truncation": 23,
+    "remaining_with_attachment": 10,
+    "remaining_with_steward_approved_text": 41,
+    "remaining_needing_steward_review": 201,
+    "consultation_targets": 1
+  },
+  "selection": {
+    "seed": 20261220,
+    "remaining": 242,
+    "left_out_near_duplicate_of_used_item": 2,
+    "left_out_repeat_within_remaining": 2,
+    "available": 238,
+    "evaluation": {
+      "items": 120,
+      "by_stratum": {
+        "latin|long|flagged": 11,
+        "latin|long|plain": 29,
+        "latin|medium|flagged": 2,
+        "latin|medium|plain": 37,
+        "latin|short|flagged": 3,
+        "latin|short|plain": 38
+      },
+      "pool_by_stratum": {
+        "latin|long|flagged": 21,
+        "latin|long|plain": 58,
+        "latin|medium|flagged": 4,
+        "latin|medium|plain": 74,
+        "latin|short|flagged": 6,
+        "latin|short|plain": 75
+      },
+      "method": "proportional stratified random sample, drawn first; no label or hint used"
+    },
+    "enrichment": {
+      "items": 60,
+      "by_stratum": {
+        "latin|long|flagged": 10,
+        "latin|long|plain": 29,
+        "latin|medium|flagged": 2,
+        "latin|medium|plain": 5,
+        "latin|short|flagged": 1,
+        "latin|short|plain": 13
+      },
+      "by_tier": {
+        "0": 3,
+        "1": 40,
+        "2": 17
+      },
+      "by_reason": {
+        "earlier_label_oppose_or_unclear": 3,
+        "long": 39,
+        "possible_truncation": 11,
+        "random_fill": 17
+      },
+      "method": "priority tiers, random within a tier; training only, not representative"
+    },
+    "left_after_selection": 58
+  }
+}

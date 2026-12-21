@@ -215,8 +215,10 @@ def _validate_adjudication(r: dict) -> list[str]:
     return p
 
 
-def build_labels(a_paths, b_paths, adjudication, out: Path, exclude_phases=()) -> dict:
-    """adjudication: None, one path, or a list of paths (one filled sheet per batch)."""
+def build_labels(a_paths, b_paths, adjudication, out: Path, exclude_phases=(), provenance=()) -> dict:
+    """adjudication: None, one path, or a list of paths (one filled sheet per batch). provenance: completed
+    annotation_provenance.csv file(s), one per annotator; an item any of them does not record as HUMAN_INDEPENDENT
+    is left out."""
     _private(out)
     out = Path(out)
     if out.exists():
@@ -244,7 +246,19 @@ def build_labels(a_paths, b_paths, adjudication, out: Path, exclude_phases=()) -
     source = both.source_a.iloc[0]
     phase_col = PHASE_COLUMN[source] + "_a"
     rows, dropped = [], {"excluded_by_code": 0, "excluded_phase": 0}
+    not_human: set[str] = set()
+    if provenance:
+        from ml.indian_stance.stance_audit import HUMAN, UnsupportedDesign, read_provenance
+
+        try:
+            not_human = {i for p in provenance for i, m in read_provenance(Path(p), both.item_id).items() if m != HUMAN}
+        except UnsupportedDesign as e:
+            raise AgreementError(str(e)) from e
+        dropped["not_recorded_as_independent"] = 0
     for r, why in zip(both.to_dict("records"), reason):
+        if r["item_id"] in not_human:
+            dropped["not_recorded_as_independent"] += 1
+            continue
         if r.get(phase_col, "") in exclude_phases:
             dropped["excluded_phase"] += 1
             continue
@@ -285,7 +299,8 @@ def build_labels(a_paths, b_paths, adjudication, out: Path, exclude_phases=()) -
                "by_stance": df.stance.value_counts().reindex(STANCE_LABELS, fill_value=0).astype(int).to_dict(),
                "by_status": df.adjudication_status.value_counts().to_dict(), "dropped": dropped, "coverage": coverage,
                "inputs": {"a": {str(p): sha256_file(p) for p in a_paths}, "b": {str(p): sha256_file(p) for p in b_paths},
-                          "adjudication": {str(p): sha256_file(p) for p in adj_paths}}}
+                          "adjudication": {str(p): sha256_file(p) for p in adj_paths},
+                          "provenance": {str(p): sha256_file(Path(p)) for p in provenance}}}
     write_json(out.with_suffix(".manifest.json"), summary)
     return summary
 
@@ -574,6 +589,8 @@ def main(argv=None) -> int:
                            help="filled adjudication_sheet.csv file(s), one per batch (required if any item needs it)")
             p.add_argument("--out", required=True)
             p.add_argument("--exclude-phase", nargs="*", default=[], help="e.g. pilot_50 to leave pilot items out")
+            p.add_argument("--provenance", nargs="*", default=[],
+                           help="completed annotation_provenance.csv file(s); items not HUMAN_INDEPENDENT are left out")
     a = ap.parse_args(argv)
     if a.cmd == "compare-labels":
         try:
@@ -598,7 +615,8 @@ def main(argv=None) -> int:
                               "ci95": s["agreement"]["cohen_kappa_decisions_95ci_bootstrap"],
                               "adjudication": s["adjudication"]}, indent=1))
         else:
-            s = build_labels(A, B, [Path(p) for p in a.adjudication], Path(a.out), tuple(a.exclude_phase))
+            s = build_labels(A, B, [Path(p) for p in a.adjudication], Path(a.out), tuple(a.exclude_phase),
+                             tuple(a.provenance))
             print(json.dumps({k: s[k] for k in ("rows", "by_stance", "by_status", "dropped", "output")}, indent=1))
     except (AgreementError, LabelValidationError, FileExistsError, FileNotFoundError) as e:
         print(f"[REFUSED] {e}", file=sys.stderr)

@@ -9,6 +9,7 @@
     python -m ml.indian_stance.steward_review export --workbench <dir>
     #    ... and the approved texts are merged into one file covering every sprint item
     python -m ml.indian_stance.labelling_sprint merge-steward --exports <main_01 v3 export> <dir>/steward_redactions.csv
+    #    (--corrections <export>: a later re-review whose text replaces the earlier approval of the same items)
     # 3. add the approved text to each blank sheet, one folder per annotator
     python -m ml.indian_stance.materialize_text --sheet <sprint>/mygov_sprint_250_annotator_A.csv \
         --out-dir data/annotations/indian/mygov_sprint_250_A_v1 --steward-redactions <merged file>
@@ -213,12 +214,16 @@ def prepare(out_dir: Path = SPRINT_DIR, items_csv: Path = BATCH_ITEMS, source_ro
     return {**summary, "out_dir": str(out_dir)}
 
 
-def merge_steward(exports: Sequence[Path], sprint_dir: Path = SPRINT_DIR, out_dir: Path | None = None) -> dict:
-    """One steward file (item_id, redacted_text) covering every sprint item, for materialize_text."""
+def merge_steward(exports: Sequence[Path], sprint_dir: Path = SPRINT_DIR, out_dir: Path | None = None,
+                  corrections: Sequence[Path] = ()) -> dict:
+    """One steward file (item_id, redacted_text) covering every sprint item, for materialize_text. `corrections`:
+    exports of a later steward review; their text replaces the earlier approval of the same items."""
     from ml.indian_stance.steward_review import check_storage
 
     ids = set(pd.read_csv(Path(sprint_dir) / "sprint_items.csv", dtype=str).item_id)
     merged, per_file = _merge_approvals(exports, ids)
+    fixed, per_correction = _merge_approvals(corrections, ids)
+    merged.update(fixed)
     missing = sorted(ids - set(merged))
     if missing:
         raise SprintError(f"approved steward text covers {len(merged)}/{len(ids)} sprint items; still needed e.g. "
@@ -233,8 +238,10 @@ def merge_steward(exports: Sequence[Path], sprint_dir: Path = SPRINT_DIR, out_di
     write_csv(out_dir / "steward_redactions.csv", rows, ["item_id", "redacted_text"])
     write_json(out_dir / "merge_manifest.json", {"created_utc": utc_now(), "contains_comment_text": True,
                                                   "do_not_share": True, "items": len(rows), "by_export": per_file,
+                                                  "corrections_by_export": per_correction,
                                                   "sha256": sha256_file(out_dir / "steward_redactions.csv")})
-    return {"items": len(rows), "by_export": per_file, "out": str(out_dir / "steward_redactions.csv")}
+    return {"items": len(rows), "by_export": per_file, "corrections_by_export": per_correction,
+            "out": str(out_dir / "steward_redactions.csv")}
 
 
 # ---- 2. agreement and the adjudication list ------------------------------------------
@@ -278,6 +285,16 @@ def folds_for(labels: Sequence[str], groups: Sequence[str], k: int = FOLDS, seed
         warnings.simplefilter("ignore")  # "least populated class has fewer than k members": reported instead
         sgk = StratifiedGroupKFold(n_splits=k, shuffle=True, random_state=seed)
         return [test for _, test in sgk.split(np.zeros(len(labels)), list(labels), list(groups))]
+
+
+def class_warnings(labels: Sequence[str], groups: Sequence[str], k: int) -> list[str]:
+    """Classes with fewer independent groups than folds: some fold trains or is scored without them."""
+    out = []
+    for lab in STANCE_LABELS:
+        n = len({g for x, g in zip(labels, groups) if x == lab})
+        if n < k:
+            out.append(f"{lab}: {n} independent item(s) for {k} folds; its scores, and macro-F1, are not meaningful")
+    return out
 
 
 def macro_f1(y_true, y_pred) -> float:
@@ -411,6 +428,9 @@ def evaluate(labels: pd.DataFrame, make_finetuner: Callable[[], MurilFineTuner],
     """labels: item_id, text, stance, text_group_id. Returns (aggregate report, out-of-fold predictions without text)."""
     texts, y = labels.text.tolist(), labels.stance.tolist()
     folds = folds_for(y, labels.text_group_id.tolist(), k, seed)
+    warnings_ = class_warnings(y, labels.text_group_id.tolist(), k)
+    for w in warnings_:
+        log(f"[WARNING] {w}")
     oof = pd.DataFrame({"item_id": labels.item_id, "gold": y, "fold": -1, "muril": "", "zero_shot": "",
                         "tfidf_lr": "", "majority": ""})
     t0 = time.time()
@@ -433,7 +453,7 @@ def evaluate(labels: pd.DataFrame, make_finetuner: Callable[[], MurilFineTuner],
             f"zero-shot {macro_f1(oof.gold[test], oof.zero_shot[test]):.3f}")
     models = ["muril", "zero_shot", "tfidf_lr", "majority"]
     report = {
-        "n_labels": len(y), "folds": len(folds), "seed": seed,
+        "n_labels": len(y), "folds": len(folds), "seed": seed, "class_warnings": warnings_,
         "label_distribution": pd.Series(y).value_counts().reindex(STANCE_LABELS, fill_value=0).astype(int).to_dict(),
         "models": {m: {"macro_f1": round(macro_f1(oof.gold, oof[m]), 4),
                        "accuracy": round(float((oof.gold == oof[m]).mean()), 4),
@@ -456,6 +476,7 @@ def render_report(r: dict, header: dict) -> str:
          f"Adjudicated labels: **{r['n_labels']}** {r['label_distribution']}; {r['folds']}-fold grouped stratified "
          f"cross-validation (seed {r['seed']}). MuRIL `{header['muril_model']}` @ `{header['muril_revision']}`, "
          f"fixed hyperparameters {header['muril_params']}.", "",
+         *[f"> **Too few examples.** {w}." for w in r.get("class_warnings", [])], "",
          "| Model | Macro-F1 | Accuracy | F1 Support | F1 Oppose | F1 Neutral | F1 Unclear | Macro-F1 per fold |",
          "|---|---|---|---|---|---|---|---|"]
     names = {"muril": "MuRIL (fine-tuned)", "zero_shot": "Zero-shot mDeBERTa", "tfidf_lr": "TF-IDF + LR",
@@ -479,7 +500,7 @@ def finetune(a: Sequence[Path], b: Sequence[Path], adjudication: Path | None, ou
              allow_download: bool = False, k: int = FOLDS, save_model: Path | None = None,
              make_finetuner: Callable[[], MurilFineTuner] | None = None,
              zero_shot: Callable[[Sequence[str]], list[str]] | None = None, sprint_dir: Path = SPRINT_DIR,
-             muril_params: dict | None = None) -> dict:
+             muril_params: dict | None = None, provenance: Sequence[Path] = ()) -> dict:
     from ml.indian_stance.agreement import build_labels
     from ml.indian_stance.common import new_output_dir
     from ml.indian_stance.data_loader import load_labelled
@@ -488,7 +509,8 @@ def finetune(a: Sequence[Path], b: Sequence[Path], adjudication: Path | None, ou
     if save_model:
         _private_dir(save_model)
     out_dir = new_output_dir(out_dir)
-    built = build_labels(list(a), list(b), adjudication, out_dir / "adjudicated_labels.csv")
+    built = build_labels(list(a), list(b), adjudication, out_dir / "adjudicated_labels.csv",
+                         provenance=tuple(provenance))
     labels = load_labelled(out_dir / "adjudicated_labels.csv").reset_index(drop=True)
     params = {**MURIL_DEFAULTS, **(muril_params or {})}
     make_finetuner = make_finetuner or (lambda: MurilFineTuner(allow_download=allow_download, **params))
@@ -547,6 +569,8 @@ def main(argv=None) -> int:
                    help="steward_review exports whose approved text can be reused for sprint items")
     p = sub.add_parser("merge-steward", help="one steward file covering every sprint item")
     p.add_argument("--exports", type=Path, nargs="+", required=True)
+    p.add_argument("--corrections", type=Path, nargs="*", default=[],
+                   help="exports of a later re-review; they replace the earlier text of the same items")
     p.add_argument("--sprint-dir", type=Path, default=SPRINT_DIR)
     p.add_argument("--out-dir", type=Path, default=None)
     p = sub.add_parser("agree", help="Cohen's kappa and the adjudication list, once both sheets are filled")
@@ -561,6 +585,8 @@ def main(argv=None) -> int:
     p.add_argument("--out-dir", type=Path, default=RESULTS_DIR)
     p.add_argument("--folds", type=int, default=FOLDS)
     p.add_argument("--allow-download", action="store_true")
+    p.add_argument("--provenance", type=Path, nargs="*", default=[],
+                   help="completed annotation_provenance.csv file(s); items not HUMAN_INDEPENDENT are left out")
     p.add_argument("--save-model", type=Path, default=None, help="also train on all labels and save (gitignored path)")
     p = sub.add_parser("throughput", help="time MuRIL on synthetic examples (feasibility gate 4)")
     p.add_argument("--n", type=int, default=100)
@@ -571,7 +597,7 @@ def main(argv=None) -> int:
         if args.cmd == "prepare":
             res = prepare(args.out_dir, args.items, args.source_root, args.n, args.seed, args.reuse_steward)
         elif args.cmd == "merge-steward":
-            res = merge_steward(args.exports, args.sprint_dir, args.out_dir)
+            res = merge_steward(args.exports, args.sprint_dir, args.out_dir, args.corrections)
         elif args.cmd == "agree":
             res = agree(args.a, args.b, args.out_dir, args.allow_partial)
             ag = res["agreement"]
@@ -585,7 +611,8 @@ def main(argv=None) -> int:
                 print(f"deferred (LANGUAGE), need a reader of the language: {res['deferred_need_language_reader']}")
             return 0
         elif args.cmd == "finetune":
-            res = finetune(args.a, args.b, args.adjudication, args.out_dir, args.allow_download, args.folds, args.save_model)
+            res = finetune(args.a, args.b, args.adjudication, args.out_dir, args.allow_download, args.folds, args.save_model,
+                           provenance=args.provenance)
             print((Path(res["out_dir"]) / "report.md").read_text(encoding="utf-8"))
             return 0
         else:

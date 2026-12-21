@@ -1,0 +1,47 @@
+{
+  "config_version": "external_audit_v1",
+  "input_root": "dataset/external",
+  "output_root": "dataset/processed_external",
+  "near_duplicate_jaccard": 0.8,
+  "datasets": {
+    "semeval2016": {
+      "folder": "semeval2016",
+      "annotation_provenance": "human annotation; SemEval-2016 Task 6 'all annotations' release (Mohammad et al.)",
+      "rights": {
+        "processing": "local_research",
+        "redistribution": false,
+        "commercial_use": false,
+        "combination_with_other_datasets": "unresolved",
+        "summary": "Free for research; do not redistribute; commercial use needs NRC permission.",
+        "evidence": ["local readme.txt (extra annotations made available for future research)", "terms of use at saifmohammad.com/WebPages/StanceDataset.htm, read 2026-12-20"]
+      },
+      "previously_reported": {"records": 4870, "stance": {"FAVOR": 1205, "AGAINST": 2409, "NONE": 1256}}
+    },
+    "hinglish_stance": {
+      "folder": "hinglish_stance",
+      "annotation_provenance": "human annotation by native Hindi speakers fluent in English; released final labels (Swami et al. 2018)",
+      "rights": {
+        "processing": "local_research",
+        "redistribution": false,
+        "commercial_use": false,
+        "combination_with_other_datasets": "unresolved",
+        "summary": "Repository under GPL-3.0; no stated rights to the tweet text. Local research only; do not redistribute.",
+        "evidence": ["local LICENSE (GPL-3.0)", "local README.md (no data terms)", "arXiv 1805.11868, read 2026-12-20 (no data licence stated)"]
+      },
+      "previously_reported": {"records": 3545, "stance": {"FAVOR": 964, "AGAINST": 647, "NONE": 1934}}
+    },
+    "xstance": {
+      "folder": "xstance",
+      "annotation_provenance": "self-reported by the comment's author (smartvote.ch questionnaire answer); not third-party annotation",
+      "rights": {
+        "processing": "local_research",
+        "redistribution": "allowed by the licence with attribution, non-commercial; not done here",
+        "commercial_use": false,
+        "combination_with_other_datasets": "unresolved",
+        "summary": "CC BY-NC 4.0, (c) www.smartvote.ch: attribution, non-commercial.",
+        "evidence": ["local LICENSE (CC BY-NC 4.0)"]
+      },
+      "previously_reported": {"records": 67271, "stance": {"FAVOR": 34001, "AGAINST": 33270}, "languages": {"de": 48612, "fr": 17213, "it": 1446}}
+    }
+  }
+}

@@ -1,0 +1,1396 @@
+{
+  "schema_version": 1,
+  "config_version": "external_audit_v1",
+  "label_map": {
+    "stance": {
+      "FAVOR": "Support",
+      "AGAINST": "Oppose"
+    },
+    "sentiment": {
+      "POSITIVE": "Positive",
+      "NEGATIVE": "Negative"
+    },
+    "unmapped": {
+      "stance": [
+        "NONE"
+      ],
+      "sentiment": [
+        "NEITHER"
+      ]
+    }
+  },
+  "datasets": {
+    "semeval2016": {
+      "status": "audited",
+      "rights": {
+        "processing": "local_research",
+        "redistribution": false,
+        "commercial_use": false,
+        "combination_with_other_datasets": "unresolved",
+        "summary": "Free for research; do not redistribute; commercial use needs NRC permission.",
+        "evidence": [
+          "local readme.txt (extra annotations made available for future research)",
+          "terms of use at saifmohammad.com/WebPages/StanceDataset.htm, read 2026-12-20"
+        ]
+      },
+      "encodings": {
+        "trainingdata-all-annotations.txt": {
+          "encoding": "cp1252",
+          "fallback": true,
+          "bom": false,
+          "non_ascii_bytes": 12,
+          "first_invalid_utf8_offset": 1490
+        },
+        "trainingdata-ids.txt": {
+          "encoding": "utf-8",
+          "fallback": false,
+          "bom": false,
+          "non_ascii_bytes": 0,
+          "first_invalid_utf8_offset": null
+        },
+        "trialdata-all-annotations.txt": {
+          "encoding": "utf-8",
+          "fallback": false,
+          "bom": false,
+          "non_ascii_bytes": 0,
+          "first_invalid_utf8_offset": null
+        },
+        "trialdata-ids.txt": {
+          "encoding": "utf-8",
+          "fallback": false,
+          "bom": false,
+          "non_ascii_bytes": 0,
+          "first_invalid_utf8_offset": null
+        },
+        "testdata-taskA-all-annotations.txt": {
+          "encoding": "utf-8",
+          "fallback": false,
+          "bom": false,
+          "non_ascii_bytes": 0,
+          "first_invalid_utf8_offset": null
+        },
+        "testdata-taskA-ids.txt": {
+          "encoding": "utf-8",
+          "fallback": false,
+          "bom": false,
+          "non_ascii_bytes": 0,
+          "first_invalid_utf8_offset": null
+        },
+        "testdata-taskB-all-annotations.txt": {
+          "encoding": "utf-8",
+          "fallback": false,
+          "bom": false,
+          "non_ascii_bytes": 0,
+          "first_invalid_utf8_offset": null
+        },
+        "testdata-taskB-ids.txt": {
+          "encoding": "utf-8",
+          "fallback": false,
+          "bom": false,
+          "non_ascii_bytes": 0,
+          "first_invalid_utf8_offset": null
+        }
+      },
+      "file_alignment": {
+        "train": {
+          "annotation_rows": 2814,
+          "id_rows": 2814,
+          "annotations_without_tweet_id": 0,
+          "tweet_ids_without_annotation": 0,
+          "repeated_tweet_ids": 0
+        },
+        "trial": {
+          "annotation_rows": 100,
+          "id_rows": 100,
+          "annotations_without_tweet_id": 0,
+          "tweet_ids_without_annotation": 0,
+          "repeated_tweet_ids": 0
+        },
+        "test_a": {
+          "annotation_rows": 1249,
+          "id_rows": 1249,
+          "annotations_without_tweet_id": 0,
+          "tweet_ids_without_annotation": 0,
+          "repeated_tweet_ids": 0
+        },
+        "test_b": {
+          "annotation_rows": 707,
+          "id_rows": 707,
+          "annotations_without_tweet_id": 0,
+          "tweet_ids_without_annotation": 0,
+          "repeated_tweet_ids": 0
+        }
+      },
+      "issues": {
+        "count": 0,
+        "first": []
+      },
+      "comparison_with_reported_counts": {
+        "records": {
+          "reported": 4870,
+          "observed": 4870,
+          "matches": true
+        },
+        "stance": {
+          "reported": {
+            "FAVOR": 1205,
+            "AGAINST": 2409,
+            "NONE": 1256
+          },
+          "observed": {
+            "FAVOR": 1205,
+            "AGAINST": 2409,
+            "NONE": 1256
+          },
+          "matches": true
+        }
+      },
+      "profile": {
+        "total_records": 4870,
+        "valid_records": 4870,
+        "invalid_records": 0,
+        "unique_source_ids": 4870,
+        "missing_by_column": {
+          "record_id": 0,
+          "source_dataset": 0,
+          "source_record_id": 0,
+          "original_text": 0,
+          "normalized_text": 0,
+          "language": 4870,
+          "script": 0,
+          "target": 0,
+          "target_id": 0,
+          "topic": 4870,
+          "original_stance_label": 0,
+          "mapped_stance_label": 1256,
+          "original_sentiment_label": 0,
+          "sentiment_label": 312,
+          "split": 0,
+          "duplicate_group": 4870,
+          "quality_flags": 0,
+          "annotation_provenance": 0,
+          "usage_restrictions": 0,
+          "source_metadata": 0
+        },
+        "quality_flags": {
+          "near_duplicate_label_conflict": 15,
+          "legacy_encoding_non_ascii": 2
+        },
+        "stance_labels_original": {
+          "AGAINST": 2409,
+          "NONE": 1256,
+          "FAVOR": 1205
+        },
+        "stance_labels_mapped": {
+          "Oppose": 2409,
+          "(null)": 1256,
+          "Support": 1205
+        },
+        "class_imbalance": {
+          "majority_share": 0.4947,
+          "majority_to_minority_ratio": 1.999
+        },
+        "stance_by_split": {
+          "test_a": {
+            "AGAINST": 715,
+            "FAVOR": 304,
+            "NONE": 230
+          },
+          "test_b": {
+            "AGAINST": 299,
+            "FAVOR": 148,
+            "NONE": 260
+          },
+          "train": {
+            "AGAINST": 1342,
+            "FAVOR": 731,
+            "NONE": 741
+          },
+          "trial": {
+            "AGAINST": 53,
+            "FAVOR": 22,
+            "NONE": 25
+          }
+        },
+        "languages": {
+          "(null)": 4870
+        },
+        "scripts": {
+          "Latn": 4870
+        },
+        "stance_by_language": {
+          "None": {
+            "AGAINST": 2409,
+            "FAVOR": 1205,
+            "NONE": 1256
+          }
+        },
+        "targets": {
+          "distinct": 6,
+          "records_per_target": {
+            "min": 564,
+            "p05": 599,
+            "median": 833,
+            "mean": 811.67,
+            "p95": 975,
+            "max": 984
+          },
+          "counts": {
+            "Hillary Clinton": 984,
+            "Feminist Movement": 949,
+            "Legalization of Abortion": 933,
+            "Atheism": 733,
+            "Donald Trump": 707,
+            "Climate Change is a Real Concern": 564
+          },
+          "stance_by_target": {
+            "Atheism": {
+              "AGAINST": 464,
+              "FAVOR": 124,
+              "NONE": 145
+            },
+            "Climate Change is a Real Concern": {
+              "AGAINST": 26,
+              "FAVOR": 335,
+              "NONE": 203
+            },
+            "Donald Trump": {
+              "AGAINST": 299,
+              "FAVOR": 148,
+              "NONE": 260
+            },
+            "Feminist Movement": {
+              "AGAINST": 511,
+              "FAVOR": 268,
+              "NONE": 170
+            },
+            "Hillary Clinton": {
+              "AGAINST": 565,
+              "FAVOR": 163,
+              "NONE": 256
+            },
+            "Legalization of Abortion": {
+              "AGAINST": 544,
+              "FAVOR": 167,
+              "NONE": 222
+            }
+          }
+        },
+        "text_length_characters": {
+          "min": 30,
+          "p05": 59,
+          "median": 117,
+          "mean": 108.37,
+          "p95": 136,
+          "max": 142
+        },
+        "text_length_words": {
+          "min": 3,
+          "p05": 9,
+          "median": 18,
+          "mean": 17.14,
+          "p95": 24,
+          "max": 32
+        },
+        "texts_of_three_words_or_fewer": 1,
+        "content_signals": {
+          "records_with_negation": 1435,
+          "records_with_devanagari": 0,
+          "records_with_url": 0,
+          "records_with_mention": 2043,
+          "records_starting_with_rt": 133,
+          "records_with_html_entity": 0,
+          "records_with_email_pattern": 3,
+          "records_with_phone_pattern": 0,
+          "records_changed_by_normalization": 1051
+        },
+        "sentiment_labels_original": {
+          "NEGATIVE": 3034,
+          "POSITIVE": 1524,
+          "NEITHER": 312
+        },
+        "sentiment_labels_mapped": {
+          "Negative": 3034,
+          "Positive": 1524,
+          "(null)": 312
+        },
+        "stance_by_sentiment": {
+          "AGAINST": {
+            "NEGATIVE": 1665,
+            "NEITHER": 71,
+            "POSITIVE": 673
+          },
+          "FAVOR": {
+            "NEGATIVE": 623,
+            "NEITHER": 97,
+            "POSITIVE": 485
+          },
+          "NONE": {
+            "NEGATIVE": 746,
+            "NEITHER": 144,
+            "POSITIVE": 366
+          }
+        },
+        "stance_by_opinion_towards": {
+          "AGAINST": {
+            "NO ONE": 16,
+            "OTHER": 682,
+            "TARGET": 1711
+          },
+          "FAVOR": {
+            "NO ONE": 7,
+            "OTHER": 57,
+            "TARGET": 1141
+          },
+          "NONE": {
+            "NO ONE": 221,
+            "OTHER": 1023,
+            "TARGET": 12
+          }
+        }
+      },
+      "duplicates": {
+        "exact_text": {
+          "groups": 0,
+          "records": 0,
+          "surplus_records": 0
+        },
+        "normalized_text": {
+          "groups": 0,
+          "records": 0,
+          "surplus_records": 0
+        },
+        "normalized_text_and_target": {
+          "groups": 0,
+          "records": 0,
+          "surplus_records": 0
+        },
+        "conflicting_label_groups": {
+          "groups": 0,
+          "records": 0,
+          "surplus_records": 0,
+          "definition": "same target and normalised text, different stance"
+        },
+        "same_text_different_target_groups": 0,
+        "near_duplicates": {
+          "jaccard": 0.8,
+          "pairs": 142,
+          "groups": 44,
+          "records": 114,
+          "surplus_records": 70,
+          "largest_group": 14,
+          "groups_with_different_labels": 5,
+          "definition": "same target; mentions, URLs, punctuation and a leading RT ignored"
+        }
+      },
+      "split_overlap": {
+        "official_splits": true,
+        "split_sizes": {
+          "train": 2814,
+          "trial": 100,
+          "test_a": 1249,
+          "test_b": 707
+        },
+        "ids_in_more_than_one_split": 0,
+        "pairs": {
+          "train|trial": {
+            "confirmed_leakage": {
+              "definition": "same target and normalised text in both splits",
+              "groups": 0,
+              "records_train": 0,
+              "records_trial": 0,
+              "groups_with_different_labels": 0,
+              "groups_of_three_words_or_fewer": 0
+            },
+            "suspicious": {
+              "same_text_other_target": {
+                "records_train": 0,
+                "records_trial": 0
+              },
+              "near_duplicate_only": {
+                "records_train": 3,
+                "records_trial": 1
+              }
+            },
+            "by_design": {
+              "shared_targets": 2,
+              "targets_only_in_trial": 0,
+              "shared_topics": 0
+            }
+          },
+          "train|test_a": {
+            "confirmed_leakage": {
+              "definition": "same target and normalised text in both splits",
+              "groups": 0,
+              "records_train": 0,
+              "records_test_a": 0,
+              "groups_with_different_labels": 0,
+              "groups_of_three_words_or_fewer": 0
+            },
+            "suspicious": {
+              "same_text_other_target": {
+                "records_train": 0,
+                "records_test_a": 0
+              },
+              "near_duplicate_only": {
+                "records_train": 10,
+                "records_test_a": 7
+              }
+            },
+            "by_design": {
+              "shared_targets": 5,
+              "targets_only_in_test_a": 0,
+              "shared_topics": 0
+            }
+          },
+          "train|test_b": {
+            "confirmed_leakage": {
+              "definition": "same target and normalised text in both splits",
+              "groups": 0,
+              "records_train": 0,
+              "records_test_b": 0,
+              "groups_with_different_labels": 0,
+              "groups_of_three_words_or_fewer": 0
+            },
+            "suspicious": {
+              "same_text_other_target": {
+                "records_train": 0,
+                "records_test_b": 0
+              },
+              "near_duplicate_only": {
+                "records_train": 0,
+                "records_test_b": 0
+              }
+            },
+            "by_design": {
+              "shared_targets": 0,
+              "targets_only_in_test_b": 1,
+              "shared_topics": 0
+            }
+          },
+          "trial|test_a": {
+            "confirmed_leakage": {
+              "definition": "same target and normalised text in both splits",
+              "groups": 0,
+              "records_trial": 0,
+              "records_test_a": 0,
+              "groups_with_different_labels": 0,
+              "groups_of_three_words_or_fewer": 0
+            },
+            "suspicious": {
+              "same_text_other_target": {
+                "records_trial": 0,
+                "records_test_a": 0
+              },
+              "near_duplicate_only": {
+                "records_trial": 0,
+                "records_test_a": 0
+              }
+            },
+            "by_design": {
+              "shared_targets": 2,
+              "targets_only_in_test_a": 3,
+              "shared_topics": 0
+            }
+          },
+          "trial|test_b": {
+            "confirmed_leakage": {
+              "definition": "same target and normalised text in both splits",
+              "groups": 0,
+              "records_trial": 0,
+              "records_test_b": 0,
+              "groups_with_different_labels": 0,
+              "groups_of_three_words_or_fewer": 0
+            },
+            "suspicious": {
+              "same_text_other_target": {
+                "records_trial": 0,
+                "records_test_b": 0
+              },
+              "near_duplicate_only": {
+                "records_trial": 0,
+                "records_test_b": 0
+              }
+            },
+            "by_design": {
+              "shared_targets": 0,
+              "targets_only_in_test_b": 1,
+              "shared_topics": 0
+            }
+          },
+          "test_a|test_b": {
+            "confirmed_leakage": {
+              "definition": "same target and normalised text in both splits",
+              "groups": 0,
+              "records_test_a": 0,
+              "records_test_b": 0,
+              "groups_with_different_labels": 0,
+              "groups_of_three_words_or_fewer": 0
+            },
+            "suspicious": {
+              "same_text_other_target": {
+                "records_test_a": 0,
+                "records_test_b": 0
+              },
+              "near_duplicate_only": {
+                "records_test_a": 0,
+                "records_test_b": 0
+              }
+            },
+            "by_design": {
+              "shared_targets": 0,
+              "targets_only_in_test_b": 1,
+              "shared_topics": 0
+            }
+          }
+        }
+      },
+      "eligibility": {
+        "train_candidate": {
+          "records": 2795,
+          "by_stance": {
+            "AGAINST": 1333,
+            "FAVOR": 726,
+            "NONE": 736
+          },
+          "by_language": {
+            "(not stated)": 2795
+          },
+          "reasons": {}
+        },
+        "needs_review": {
+          "records": 6,
+          "by_stance": {
+            "NONE": 3,
+            "FAVOR": 2,
+            "AGAINST": 1
+          },
+          "by_language": {
+            "(not stated)": 6
+          },
+          "reasons": {
+            "damaged_characters": 2,
+            "duplicate_texts_with_different_labels": 4
+          }
+        },
+        "excluded_overlaps_held_out": {
+          "records": 13,
+          "by_stance": {
+            "AGAINST": 8,
+            "FAVOR": 3,
+            "NONE": 2
+          },
+          "by_language": {
+            "(not stated)": 13
+          },
+          "reasons": {
+            "near_duplicate_of_held_out": 13
+          }
+        },
+        "reserved_validation": {
+          "records": 100,
+          "by_stance": {
+            "AGAINST": 53,
+            "FAVOR": 22,
+            "NONE": 25
+          },
+          "by_language": {
+            "(not stated)": 100
+          },
+          "reasons": {}
+        },
+        "reserved_test": {
+          "records": 1956,
+          "by_stance": {
+            "AGAINST": 1014,
+            "FAVOR": 452,
+            "NONE": 490
+          },
+          "by_language": {
+            "(not stated)": 1956
+          },
+          "reasons": {}
+        }
+      }
+    },
+    "hinglish_stance": {
+      "status": "audited",
+      "rights": {
+        "processing": "local_research",
+        "redistribution": false,
+        "commercial_use": false,
+        "combination_with_other_datasets": "unresolved",
+        "summary": "Repository under GPL-3.0; no stated rights to the tweet text. Local research only; do not redistribute.",
+        "evidence": [
+          "local LICENSE (GPL-3.0)",
+          "local README.md (no data terms)",
+          "arXiv 1805.11868, read 2026-12-20 (no data licence stated)"
+        ]
+      },
+      "encodings": {
+        "Notebandi_tweets.txt": {
+          "encoding": "utf-8",
+          "fallback": false,
+          "bom": false,
+          "non_ascii_bytes": 1290,
+          "first_invalid_utf8_offset": null
+        },
+        "Notebandi_tweets_stance.txt": {
+          "encoding": "utf-8",
+          "fallback": false,
+          "bom": false,
+          "non_ascii_bytes": 0,
+          "first_invalid_utf8_offset": null
+        },
+        "Notebandi_tweets_with_language.txt": {
+          "encoding": "utf-8",
+          "fallback": false,
+          "bom": false,
+          "non_ascii_bytes": 1247,
+          "first_invalid_utf8_offset": null
+        }
+      },
+      "file_alignment": {
+        "texts": 3545,
+        "labels": 3545,
+        "language_blocks": 3545,
+        "texts_without_label": 0,
+        "labels_without_text": 0,
+        "texts_without_language": 0,
+        "language_without_text": 0,
+        "token_tags": {
+          "en": 3587,
+          "hi": 57630,
+          "rest": 10886
+        }
+      },
+      "issues": {
+        "count": 0,
+        "first": []
+      },
+      "comparison_with_reported_counts": {
+        "records": {
+          "reported": 3545,
+          "observed": 3545,
+          "matches": true
+        },
+        "stance": {
+          "reported": {
+            "FAVOR": 964,
+            "AGAINST": 647,
+            "NONE": 1934
+          },
+          "observed": {
+            "FAVOR": 964,
+            "AGAINST": 647,
+            "NONE": 1934
+          },
+          "matches": true
+        }
+      },
+      "profile": {
+        "total_records": 3545,
+        "valid_records": 3545,
+        "invalid_records": 0,
+        "unique_source_ids": 3545,
+        "missing_by_column": {
+          "record_id": 0,
+          "source_dataset": 0,
+          "source_record_id": 0,
+          "original_text": 0,
+          "normalized_text": 0,
+          "language": 0,
+          "script": 0,
+          "target": 0,
+          "target_id": 0,
+          "topic": 3545,
+          "original_stance_label": 0,
+          "mapped_stance_label": 1934,
+          "original_sentiment_label": 3545,
+          "sentiment_label": 3545,
+          "split": 3545,
+          "duplicate_group": 3541,
+          "quality_flags": 0,
+          "annotation_provenance": 0,
+          "usage_restrictions": 0,
+          "source_metadata": 0
+        },
+        "quality_flags": {
+          "near_duplicate_label_conflict": 13,
+          "tokens_differ_from_text": 10,
+          "scientific_notation_id": 5,
+          "duplicate_text": 4,
+          "conflicting_duplicate_labels": 2
+        },
+        "stance_labels_original": {
+          "NONE": 1934,
+          "FAVOR": 964,
+          "AGAINST": 647
+        },
+        "stance_labels_mapped": {
+          "(null)": 1934,
+          "Support": 964,
+          "Oppose": 647
+        },
+        "class_imbalance": {
+          "majority_share": 0.5456,
+          "majority_to_minority_ratio": 2.989
+        },
+        "stance_by_split": {
+          "None": {
+            "AGAINST": 647,
+            "FAVOR": 964,
+            "NONE": 1934
+          }
+        },
+        "languages": {
+          "hi-en": 1861,
+          "hi": 1684
+        },
+        "scripts": {
+          "Latn": 3545
+        },
+        "stance_by_language": {
+          "hi": {
+            "AGAINST": 296,
+            "FAVOR": 478,
+            "NONE": 910
+          },
+          "hi-en": {
+            "AGAINST": 351,
+            "FAVOR": 486,
+            "NONE": 1024
+          }
+        },
+        "targets": {
+          "distinct": 1,
+          "records_per_target": {
+            "min": 3545,
+            "p05": 3545,
+            "median": 3545,
+            "mean": 3545.0,
+            "p95": 3545,
+            "max": 3545
+          },
+          "counts": {
+            "Notebandi": 3545
+          },
+          "stance_by_target": {
+            "Notebandi": {
+              "AGAINST": 647,
+              "FAVOR": 964,
+              "NONE": 1934
+            }
+          }
+        },
+        "text_length_characters": {
+          "min": 17,
+          "p05": 47,
+          "median": 116,
+          "mean": 109.79,
+          "p95": 155,
+          "max": 241
+        },
+        "text_length_words": {
+          "min": 2,
+          "p05": 8,
+          "median": 20,
+          "mean": 19.17,
+          "p95": 28,
+          "max": 36
+        },
+        "texts_of_three_words_or_fewer": 8,
+        "content_signals": {
+          "records_with_negation": 1034,
+          "records_with_devanagari": 1,
+          "records_with_url": 302,
+          "records_with_mention": 1037,
+          "records_starting_with_rt": 1,
+          "records_with_html_entity": 0,
+          "records_with_email_pattern": 1,
+          "records_with_phone_pattern": 2,
+          "records_changed_by_normalization": 897
+        }
+      },
+      "duplicates": {
+        "exact_text": {
+          "groups": 0,
+          "records": 0,
+          "surplus_records": 0
+        },
+        "normalized_text": {
+          "groups": 2,
+          "records": 4,
+          "surplus_records": 2
+        },
+        "normalized_text_and_target": {
+          "groups": 2,
+          "records": 4,
+          "surplus_records": 2
+        },
+        "conflicting_label_groups": {
+          "groups": 1,
+          "records": 2,
+          "surplus_records": 1,
+          "definition": "same target and normalised text, different stance"
+        },
+        "same_text_different_target_groups": 0,
+        "near_duplicates": {
+          "jaccard": 0.8,
+          "pairs": 33,
+          "groups": 25,
+          "records": 54,
+          "surplus_records": 29,
+          "largest_group": 3,
+          "groups_with_different_labels": 5,
+          "definition": "same target; mentions, URLs, punctuation and a leading RT ignored"
+        }
+      },
+      "split_overlap": {
+        "official_splits": false
+      },
+      "eligibility": {
+        "unsplit_candidate": {
+          "records": 3531,
+          "by_stance": {
+            "NONE": 1925,
+            "FAVOR": 960,
+            "AGAINST": 646
+          },
+          "by_language": {
+            "hi-en": 1855,
+            "hi": 1676
+          },
+          "reasons": {}
+        },
+        "needs_review": {
+          "records": 13,
+          "by_stance": {
+            "FAVOR": 4,
+            "NONE": 8,
+            "AGAINST": 1
+          },
+          "by_language": {
+            "hi-en": 5,
+            "hi": 8
+          },
+          "reasons": {
+            "duplicate_texts_with_different_labels": 13
+          }
+        },
+        "surplus_duplicate": {
+          "records": 1,
+          "by_stance": {
+            "NONE": 1
+          },
+          "by_language": {
+            "hi-en": 1
+          },
+          "reasons": {}
+        }
+      }
+    },
+    "xstance": {
+      "status": "audited",
+      "rights": {
+        "processing": "local_research",
+        "redistribution": "allowed by the licence with attribution, non-commercial; not done here",
+        "commercial_use": false,
+        "combination_with_other_datasets": "unresolved",
+        "summary": "CC BY-NC 4.0, (c) www.smartvote.ch: attribution, non-commercial.",
+        "evidence": [
+          "local LICENSE (CC BY-NC 4.0)"
+        ]
+      },
+      "encodings": {
+        "questions.de.jsonl": {
+          "encoding": "utf-8",
+          "fallback": false,
+          "bom": false,
+          "non_ascii_bytes": 1030,
+          "first_invalid_utf8_offset": null
+        },
+        "questions.en.jsonl": {
+          "encoding": "utf-8",
+          "fallback": false,
+          "bom": false,
+          "non_ascii_bytes": 40,
+          "first_invalid_utf8_offset": null
+        },
+        "questions.fr.jsonl": {
+          "encoding": "utf-8",
+          "fallback": false,
+          "bom": false,
+          "non_ascii_bytes": 1961,
+          "first_invalid_utf8_offset": null
+        },
+        "questions.it.jsonl": {
+          "encoding": "utf-8",
+          "fallback": false,
+          "bom": false,
+          "non_ascii_bytes": 373,
+          "first_invalid_utf8_offset": null
+        },
+        "train.jsonl": {
+          "encoding": "utf-8",
+          "fallback": false,
+          "bom": false,
+          "non_ascii_bytes": 614012,
+          "first_invalid_utf8_offset": null
+        },
+        "valid.jsonl": {
+          "encoding": "utf-8",
+          "fallback": false,
+          "bom": false,
+          "non_ascii_bytes": 52120,
+          "first_invalid_utf8_offset": null
+        },
+        "test.jsonl": {
+          "encoding": "utf-8",
+          "fallback": false,
+          "bom": false,
+          "non_ascii_bytes": 222495,
+          "first_invalid_utf8_offset": null
+        }
+      },
+      "file_alignment": {
+        "questions": 194,
+        "questions_missing_a_translation": 0,
+        "questions_used": 194,
+        "unknown_question": 0,
+        "question_text_differs": 0,
+        "topic_differs": 0,
+        "label_contradicts_score": 0
+      },
+      "issues": {
+        "count": 0,
+        "first": []
+      },
+      "comparison_with_reported_counts": {
+        "records": {
+          "reported": 67271,
+          "observed": 67271,
+          "matches": true
+        },
+        "stance": {
+          "reported": {
+            "FAVOR": 34001,
+            "AGAINST": 33270
+          },
+          "observed": {
+            "FAVOR": 34001,
+            "AGAINST": 33270
+          },
+          "matches": true
+        },
+        "languages": {
+          "reported": {
+            "de": 48612,
+            "fr": 17213,
+            "it": 1446
+          },
+          "observed": {
+            "de": 48612,
+            "fr": 17213,
+            "it": 1446
+          },
+          "matches": true
+        }
+      },
+      "profile": {
+        "total_records": 67271,
+        "valid_records": 67271,
+        "invalid_records": 0,
+        "unique_source_ids": 67271,
+        "missing_by_column": {
+          "record_id": 0,
+          "source_dataset": 0,
+          "source_record_id": 0,
+          "original_text": 0,
+          "normalized_text": 0,
+          "language": 0,
+          "script": 0,
+          "target": 0,
+          "target_id": 0,
+          "topic": 0,
+          "original_stance_label": 0,
+          "mapped_stance_label": 0,
+          "original_sentiment_label": 67271,
+          "sentiment_label": 67271,
+          "split": 0,
+          "duplicate_group": 61875,
+          "quality_flags": 0,
+          "annotation_provenance": 0,
+          "usage_restrictions": 0,
+          "source_metadata": 0
+        },
+        "quality_flags": {
+          "duplicate_text": 5396,
+          "near_duplicate_label_conflict": 328,
+          "conflicting_duplicate_labels": 151
+        },
+        "stance_labels_original": {
+          "FAVOR": 34001,
+          "AGAINST": 33270
+        },
+        "stance_labels_mapped": {
+          "Support": 34001,
+          "Oppose": 33270
+        },
+        "class_imbalance": {
+          "majority_share": 0.5054,
+          "majority_to_minority_ratio": 1.022
+        },
+        "stance_by_split": {
+          "test": {
+            "AGAINST": 8542,
+            "FAVOR": 9163
+          },
+          "train": {
+            "AGAINST": 22761,
+            "FAVOR": 22879
+          },
+          "valid": {
+            "AGAINST": 1967,
+            "FAVOR": 1959
+          }
+        },
+        "languages": {
+          "de": 48612,
+          "fr": 17213,
+          "it": 1446
+        },
+        "scripts": {
+          "Latn": 67271
+        },
+        "stance_by_language": {
+          "de": {
+            "AGAINST": 24463,
+            "FAVOR": 24149
+          },
+          "fr": {
+            "AGAINST": 8141,
+            "FAVOR": 9072
+          },
+          "it": {
+            "AGAINST": 666,
+            "FAVOR": 780
+          }
+        },
+        "targets": {
+          "distinct": 194,
+          "records_per_target": {
+            "min": 9,
+            "p05": 127,
+            "median": 302,
+            "mean": 346.76,
+            "p95": 693,
+            "max": 1231
+          },
+          "majority_label_share_per_target": {
+            "min": 0.5011,
+            "median": 0.6054,
+            "max": 0.8418
+          }
+        },
+        "text_length_characters": {
+          "min": 50,
+          "p05": 59,
+          "median": 150,
+          "mean": 181.09,
+          "p95": 430,
+          "max": 500
+        },
+        "text_length_words": {
+          "min": 4,
+          "p05": 8,
+          "median": 21,
+          "mean": 25.88,
+          "p95": 61,
+          "max": 91
+        },
+        "texts_of_three_words_or_fewer": 0,
+        "content_signals": {
+          "records_with_negation": 28081,
+          "records_with_devanagari": 0,
+          "records_with_url": 0,
+          "records_with_mention": 0,
+          "records_starting_with_rt": 0,
+          "records_with_html_entity": 2,
+          "records_with_email_pattern": 0,
+          "records_with_phone_pattern": 0,
+          "records_changed_by_normalization": 6071
+        },
+        "stance_by_official_test_set": {
+          "new_comments_defr": {
+            "AGAINST": 2357,
+            "FAVOR": 2406
+          },
+          "new_comments_it": {
+            "AGAINST": 557,
+            "FAVOR": 616
+          },
+          "new_questions_defr": {
+            "AGAINST": 1799,
+            "FAVOR": 2514
+          },
+          "new_questions_it": {
+            "AGAINST": 32,
+            "FAVOR": 68
+          },
+          "new_topics_defr": {
+            "AGAINST": 3720,
+            "FAVOR": 3463
+          },
+          "new_topics_it": {
+            "AGAINST": 77,
+            "FAVOR": 96
+          }
+        },
+        "topics": {
+          "Infrastructure & Environment": 9590,
+          "Welfare": 8508,
+          "Education": 7639,
+          "Economy": 6899,
+          "Society": 6275,
+          "Immigration": 6270,
+          "Security": 5193,
+          "Healthcare": 4711,
+          "Foreign Policy": 4393,
+          "Finances": 3980,
+          "Political System": 2645,
+          "Digitisation": 1168
+        }
+      },
+      "duplicates": {
+        "exact_text": {
+          "groups": 2359,
+          "records": 5152,
+          "surplus_records": 2793
+        },
+        "normalized_text": {
+          "groups": 2442,
+          "records": 5396,
+          "surplus_records": 2954
+        },
+        "normalized_text_and_target": {
+          "groups": 2379,
+          "records": 5256,
+          "surplus_records": 2877
+        },
+        "conflicting_label_groups": {
+          "groups": 51,
+          "records": 151,
+          "surplus_records": 100,
+          "definition": "same target and normalised text, different stance"
+        },
+        "same_text_different_target_groups": 72,
+        "near_duplicates": {
+          "jaccard": 0.8,
+          "pairs": 6071,
+          "groups": 2691,
+          "records": 6408,
+          "surplus_records": 3717,
+          "largest_group": 13,
+          "groups_with_different_labels": 96,
+          "definition": "same target; mentions, URLs, punctuation and a leading RT ignored"
+        }
+      },
+      "split_overlap": {
+        "official_splits": true,
+        "split_sizes": {
+          "train": 45640,
+          "valid": 3926,
+          "test": 17705
+        },
+        "ids_in_more_than_one_split": 0,
+        "pairs": {
+          "train|valid": {
+            "confirmed_leakage": {
+              "definition": "same target and normalised text in both splits",
+              "groups": 32,
+              "records_train": 52,
+              "records_valid": 32,
+              "groups_with_different_labels": 3,
+              "groups_of_three_words_or_fewer": 0,
+              "groups_sharing_an_author": 0
+            },
+            "suspicious": {
+              "same_text_other_target": {
+                "records_train": 3,
+                "records_valid": 1
+              },
+              "near_duplicate_only": {
+                "records_train": 318,
+                "records_valid": 125
+              },
+              "shared_authors": {
+                "authors": 0,
+                "records_train": 0,
+                "records_valid": 0
+              }
+            },
+            "by_design": {
+              "shared_targets": 150,
+              "targets_only_in_valid": 0,
+              "shared_topics": 10
+            }
+          },
+          "train|test": {
+            "confirmed_leakage": {
+              "definition": "same target and normalised text in both splits",
+              "groups": 12,
+              "records_train": 18,
+              "records_test": 12,
+              "groups_with_different_labels": 0,
+              "groups_of_three_words_or_fewer": 0,
+              "groups_sharing_an_author": 0
+            },
+            "suspicious": {
+              "same_text_other_target": {
+                "records_train": 1,
+                "records_test": 1
+              },
+              "near_duplicate_only": {
+                "records_train": 185,
+                "records_test": 89
+              },
+              "shared_authors": {
+                "authors": 2540,
+                "records_train": 34156,
+                "records_test": 9180
+              }
+            },
+            "by_design": {
+              "shared_targets": 150,
+              "targets_only_in_test": 34,
+              "shared_topics": 10
+            }
+          },
+          "valid|test": {
+            "confirmed_leakage": {
+              "definition": "same target and normalised text in both splits",
+              "groups": 1,
+              "records_valid": 1,
+              "records_test": 1,
+              "groups_with_different_labels": 0,
+              "groups_of_three_words_or_fewer": 0,
+              "groups_sharing_an_author": 0
+            },
+            "suspicious": {
+              "same_text_other_target": {
+                "records_valid": 1,
+                "records_test": 1
+              },
+              "near_duplicate_only": {
+                "records_valid": 6,
+                "records_test": 6
+              },
+              "shared_authors": {
+                "authors": 274,
+                "records_valid": 3483,
+                "records_test": 992
+              }
+            },
+            "by_design": {
+              "shared_targets": 150,
+              "targets_only_in_test": 34,
+              "shared_topics": 10
+            }
+          }
+        }
+      },
+      "eligibility": {
+        "train_candidate": {
+          "records": 42392,
+          "by_stance": {
+            "AGAINST": 21088,
+            "FAVOR": 21304
+          },
+          "by_language": {
+            "de": 31623,
+            "fr": 10769
+          },
+          "reasons": {}
+        },
+        "surplus_duplicate": {
+          "records": 2498,
+          "by_stance": {
+            "AGAINST": 1264,
+            "FAVOR": 1234
+          },
+          "by_language": {
+            "de": 1642,
+            "fr": 856
+          },
+          "reasons": {}
+        },
+        "excluded_overlaps_held_out": {
+          "records": 556,
+          "by_stance": {
+            "FAVOR": 257,
+            "AGAINST": 299
+          },
+          "by_language": {
+            "de": 427,
+            "fr": 129
+          },
+          "reasons": {
+            "near_duplicate_of_held_out": 486,
+            "confirmed_leakage": 70
+          }
+        },
+        "needs_review": {
+          "records": 194,
+          "by_stance": {
+            "FAVOR": 84,
+            "AGAINST": 110
+          },
+          "by_language": {
+            "de": 158,
+            "fr": 36
+          },
+          "reasons": {
+            "duplicate_texts_with_different_labels": 194
+          }
+        },
+        "reserved_validation": {
+          "records": 3926,
+          "by_stance": {
+            "FAVOR": 1959,
+            "AGAINST": 1967
+          },
+          "by_language": {
+            "de": 2871,
+            "fr": 1055
+          },
+          "reasons": {}
+        },
+        "reserved_test": {
+          "records": 17705,
+          "by_stance": {
+            "AGAINST": 8542,
+            "FAVOR": 9163
+          },
+          "by_language": {
+            "de": 11891,
+            "fr": 4368,
+            "it": 1446
+          },
+          "reasons": {}
+        }
+      }
+    }
+  },
+  "cross_dataset_overlap": {
+    "hinglish_stance|semeval2016": {
+      "shared_normalized_texts": 0
+    },
+    "hinglish_stance|xstance": {
+      "shared_normalized_texts": 0
+    },
+    "semeval2016|xstance": {
+      "shared_normalized_texts": 0
+    }
+  }
+}

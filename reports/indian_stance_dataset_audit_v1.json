@@ -1,0 +1,649 @@
+{
+  "schema_version": 1,
+  "annotation_schema": "indian_stance_annotation_schema_v2_PROPOSED",
+  "records": {
+    "total": 250,
+    "unique_item_ids": 250,
+    "with_a_decision": 250,
+    "unannotated": 0,
+    "valid_rows": 250,
+    "invalid_rows": 0,
+    "label_problems": 0,
+    "invalid_stance_values": 0,
+    "structure_problems": 0
+  },
+  "stance": {
+    "counts": {
+      "Support": 90,
+      "Oppose": 1,
+      "Neutral": 83,
+      "Unclear": 4
+    },
+    "percent_of_stance_labels": {
+      "Support": 50.56,
+      "Oppose": 0.56,
+      "Neutral": 46.63,
+      "Unclear": 2.25
+    },
+    "percent_of_all_items": {
+      "Support": 36.0,
+      "Oppose": 0.4,
+      "Neutral": 33.2,
+      "Unclear": 1.6
+    },
+    "share_of_all_items_95ci": {
+      "Support": [
+        0.30048,
+        0.42289
+      ],
+      "Oppose": [
+        0.0001,
+        0.02208
+      ],
+      "Neutral": [
+        0.27393,
+        0.39411
+      ],
+      "Unclear": [
+        0.00438,
+        0.04046
+      ]
+    },
+    "unclear_reasons": {
+      "AMBIGUOUS_TARGET": 2,
+      "CONDITIONAL_UNRESOLVED": 1,
+      "MIXED": 1
+    }
+  },
+  "exclusions": {
+    "total": 72,
+    "counts": {
+      "OFF_TOPIC": 62,
+      "NON_SUBSTANTIVE": 2,
+      "ATTACHMENT_ONLY": 7,
+      "UNREADABLE": 1,
+      "WITHHELD_PRIVACY": 0
+    }
+  },
+  "confidence": {
+    "1": 0,
+    "2": 74,
+    "3": 176
+  },
+  "needs_review": {
+    "yes": 35,
+    "no": 215
+  },
+  "review_reasons": {
+    "BORDERLINE": 25,
+    "LANGUAGE": 0,
+    "PRIVACY": 10,
+    "GUIDELINE_GAP": 0,
+    "OTHER": 0
+  },
+  "decision_by_confidence": {
+    "EXCLUDE:ATTACHMENT_ONLY": {
+      "2": 4,
+      "3": 3
+    },
+    "EXCLUDE:NON_SUBSTANTIVE": {
+      "2": 2
+    },
+    "EXCLUDE:OFF_TOPIC": {
+      "2": 14,
+      "3": 48
+    },
+    "EXCLUDE:UNREADABLE": {
+      "2": 1
+    },
+    "Neutral": {
+      "2": 27,
+      "3": 56
+    },
+    "Oppose": {
+      "3": 1
+    },
+    "Support": {
+      "2": 22,
+      "3": 68
+    },
+    "Unclear": {
+      "2": 4
+    }
+  },
+  "decision_by_review_reason": {
+    "EXCLUDE:ATTACHMENT_ONLY": {
+      "BORDERLINE": 2,
+      "none": 5
+    },
+    "EXCLUDE:NON_SUBSTANTIVE": {
+      "BORDERLINE": 1,
+      "none": 1
+    },
+    "EXCLUDE:OFF_TOPIC": {
+      "BORDERLINE": 7,
+      "PRIVACY": 8,
+      "none": 47
+    },
+    "EXCLUDE:UNREADABLE": {
+      "BORDERLINE": 1
+    },
+    "Neutral": {
+      "BORDERLINE": 6,
+      "PRIVACY": 1,
+      "none": 76
+    },
+    "Oppose": {
+      "none": 1
+    },
+    "Support": {
+      "BORDERLINE": 4,
+      "PRIVACY": 1,
+      "none": 85
+    },
+    "Unclear": {
+      "BORDERLINE": 4
+    }
+  },
+  "script": {
+    "counts": {
+      "Latin": 235,
+      "Devanagari": 13,
+      "mixed": 1,
+      "other": 1
+    },
+    "decision_by_script": {
+      "EXCLUDE:ATTACHMENT_ONLY": {
+        "Latin": 7
+      },
+      "EXCLUDE:NON_SUBSTANTIVE": {
+        "Devanagari": 1,
+        "Latin": 1
+      },
+      "EXCLUDE:OFF_TOPIC": {
+        "Devanagari": 8,
+        "Latin": 54
+      },
+      "EXCLUDE:UNREADABLE": {
+        "Latin": 1
+      },
+      "Neutral": {
+        "Latin": 82,
+        "other": 1
+      },
+      "Oppose": {
+        "Latin": 1
+      },
+      "Support": {
+        "Devanagari": 4,
+        "Latin": 85,
+        "mixed": 1
+      },
+      "Unclear": {
+        "Latin": 4
+      }
+    },
+    "language": "not recorded; Latin script covers English, Romanised Hindi and others"
+  },
+  "concern_type": {
+    "none": 103,
+    "formats_access": 43,
+    "privacy_security": 32,
+    "data_quality": 14,
+    "restrictions_scope": 12,
+    "governance_enforcement": 11,
+    "other": 11,
+    "awareness_capacity": 9,
+    "commercial_use_fees": 8,
+    "rights_ip_licensing": 3,
+    "attribution_terms": 2,
+    "liability_warranty": 2
+  },
+  "decision_by_concern_type": {
+    "EXCLUDE:ATTACHMENT_ONLY": {
+      "none": 7
+    },
+    "EXCLUDE:NON_SUBSTANTIVE": {
+      "none": 2
+    },
+    "EXCLUDE:OFF_TOPIC": {
+      "none": 62
+    },
+    "EXCLUDE:UNREADABLE": {
+      "none": 1
+    },
+    "Neutral": {
+      "attribution_terms": 2,
+      "awareness_capacity": 2,
+      "commercial_use_fees": 7,
+      "data_quality": 11,
+      "formats_access": 28,
+      "governance_enforcement": 8,
+      "liability_warranty": 2,
+      "none": 1,
+      "other": 3,
+      "privacy_security": 8,
+      "restrictions_scope": 9,
+      "rights_ip_licensing": 2
+    },
+    "Oppose": {
+      "privacy_security": 1
+    },
+    "Support": {
+      "awareness_capacity": 6,
+      "commercial_use_fees": 1,
+      "data_quality": 3,
+      "formats_access": 15,
+      "governance_enforcement": 3,
+      "none": 30,
+      "other": 6,
+      "privacy_security": 22,
+      "restrictions_scope": 3,
+      "rights_ip_licensing": 1
+    },
+    "Unclear": {
+      "awareness_capacity": 1,
+      "other": 2,
+      "privacy_security": 1
+    }
+  },
+  "clause_referenced": {
+    "items": 27,
+    "detected_automatically": 22
+  },
+  "decision_by_possible_truncation": {
+    "EXCLUDE:ATTACHMENT_ONLY": {
+      "False": 7
+    },
+    "EXCLUDE:NON_SUBSTANTIVE": {
+      "False": 2
+    },
+    "EXCLUDE:OFF_TOPIC": {
+      "False": 54,
+      "True": 8
+    },
+    "EXCLUDE:UNREADABLE": {
+      "False": 1
+    },
+    "Neutral": {
+      "False": 75,
+      "True": 8
+    },
+    "Oppose": {
+      "False": 1
+    },
+    "Support": {
+      "False": 89,
+      "True": 1
+    },
+    "Unclear": {
+      "False": 3,
+      "True": 1
+    }
+  },
+  "decision_by_attachment": {
+    "EXCLUDE:ATTACHMENT_ONLY": {
+      "False": 2,
+      "True": 5
+    },
+    "EXCLUDE:NON_SUBSTANTIVE": {
+      "False": 2
+    },
+    "EXCLUDE:OFF_TOPIC": {
+      "False": 59,
+      "True": 3
+    },
+    "EXCLUDE:UNREADABLE": {
+      "False": 1
+    },
+    "Neutral": {
+      "False": 82,
+      "True": 1
+    },
+    "Oppose": {
+      "False": 1
+    },
+    "Support": {
+      "False": 88,
+      "True": 2
+    },
+    "Unclear": {
+      "False": 3,
+      "True": 1
+    }
+  },
+  "imbalance": {
+    "labelled": 178,
+    "missing_classes": [],
+    "majority_class": "Support",
+    "majority_to_smallest_present_class": 90.0,
+    "share_of_two_largest": 0.9719,
+    "majority_baseline": {
+      "accuracy": 0.5056,
+      "macro_f1_all_classes": 0.1679
+    }
+  },
+  "duplicates": {
+    "groups": 0,
+    "items": 0,
+    "groups_with_conflicting_labels": 0,
+    "items_standing_for_several_submissions": 7
+  },
+  "feasibility_four_classes": {
+    "classes": [
+      "Support",
+      "Oppose",
+      "Neutral",
+      "Unclear"
+    ],
+    "independent_items_per_class": {
+      "Support": 90,
+      "Oppose": 1,
+      "Neutral": 83,
+      "Unclear": 4
+    },
+    "largest_possible_k": 0,
+    "designs": {
+      "train_validation_test_split": {
+        "possible": false,
+        "enough_items": false,
+        "items_needed_per_class": 200,
+        "reason": "30 per class in a 15% test set",
+        "classes_below_need": [
+          "Support",
+          "Oppose",
+          "Neutral",
+          "Unclear"
+        ]
+      },
+      "stratified_grouped_5_fold": {
+        "possible": false,
+        "enough_items": false,
+        "items_needed_per_class": 30,
+        "reason": "30 scored items per class",
+        "classes_below_need": [
+          "Oppose",
+          "Unclear"
+        ]
+      },
+      "stratified_grouped_10_fold": {
+        "possible": false,
+        "enough_items": false,
+        "items_needed_per_class": 30,
+        "reason": "30 scored items per class",
+        "classes_below_need": [
+          "Oppose",
+          "Unclear"
+        ]
+      },
+      "per_class_precision_recall_f1": {
+        "possible": false,
+        "enough_items": false,
+        "items_needed_per_class": 30,
+        "reason": "30 scored items per class",
+        "classes_below_need": [
+          "Oppose",
+          "Unclear"
+        ]
+      },
+      "transformer_fine_tuning": {
+        "possible": false,
+        "enough_items": false,
+        "items_needed_per_class": 63,
+        "reason": "5 folds leave 50 training items per class",
+        "classes_below_need": [
+          "Oppose",
+          "Unclear"
+        ]
+      }
+    },
+    "per_class": {
+      "Support": {
+        "independent_items": 90,
+        "recall_95ci_half_width_if_all_scored": 0.101,
+        "status": "measurable"
+      },
+      "Oppose": {
+        "independent_items": 1,
+        "recall_95ci_half_width_if_all_scored": 0.445,
+        "status": "not measurable"
+      },
+      "Neutral": {
+        "independent_items": 83,
+        "recall_95ci_half_width_if_all_scored": 0.105,
+        "status": "measurable"
+      },
+      "Unclear": {
+        "independent_items": 4,
+        "recall_95ci_half_width_if_all_scored": 0.35,
+        "status": "too imprecise"
+      }
+    }
+  },
+  "feasibility_support_vs_neutral": {
+    "classes": [
+      "Support",
+      "Neutral"
+    ],
+    "independent_items_per_class": {
+      "Support": 90,
+      "Neutral": 83
+    },
+    "largest_possible_k": 83,
+    "designs": {
+      "train_validation_test_split": {
+        "possible": true,
+        "enough_items": false,
+        "items_needed_per_class": 200,
+        "reason": "30 per class in a 15% test set",
+        "classes_below_need": [
+          "Support",
+          "Neutral"
+        ]
+      },
+      "stratified_grouped_5_fold": {
+        "possible": true,
+        "enough_items": true,
+        "items_needed_per_class": 30,
+        "reason": "30 scored items per class",
+        "classes_below_need": []
+      },
+      "stratified_grouped_10_fold": {
+        "possible": true,
+        "enough_items": true,
+        "items_needed_per_class": 30,
+        "reason": "30 scored items per class",
+        "classes_below_need": []
+      },
+      "per_class_precision_recall_f1": {
+        "possible": true,
+        "enough_items": true,
+        "items_needed_per_class": 30,
+        "reason": "30 scored items per class",
+        "classes_below_need": []
+      },
+      "transformer_fine_tuning": {
+        "possible": true,
+        "enough_items": true,
+        "items_needed_per_class": 63,
+        "reason": "5 folds leave 50 training items per class",
+        "classes_below_need": []
+      }
+    },
+    "per_class": {
+      "Support": {
+        "independent_items": 90,
+        "recall_95ci_half_width_if_all_scored": 0.101,
+        "status": "measurable"
+      },
+      "Neutral": {
+        "independent_items": 83,
+        "recall_95ci_half_width_if_all_scored": 0.105,
+        "status": "measurable"
+      }
+    }
+  },
+  "consistency_with_blank_sheet": {
+    "items_expected": 250,
+    "items_missing": 0,
+    "items_added": 0,
+    "same_order": true,
+    "metadata_values_changed": {},
+    "ok": true
+  },
+  "decision_by_sampling_stratum": {
+    "latin|long|flagged": {
+      "EXCLUDE:OFF_TOPIC": 10,
+      "Neutral": 7,
+      "Support": 3,
+      "Unclear": 2
+    },
+    "latin|long|plain": {
+      "EXCLUDE:OFF_TOPIC": 20,
+      "Neutral": 16,
+      "Support": 19,
+      "Unclear": 1
+    },
+    "latin|medium|flagged": {
+      "EXCLUDE:ATTACHMENT_ONLY": 2,
+      "EXCLUDE:OFF_TOPIC": 1,
+      "Neutral": 1,
+      "Support": 1
+    },
+    "latin|medium|plain": {
+      "EXCLUDE:OFF_TOPIC": 15,
+      "Neutral": 28,
+      "Support": 30,
+      "Unclear": 1
+    },
+    "latin|short|flagged": {
+      "EXCLUDE:ATTACHMENT_ONLY": 3,
+      "Neutral": 1,
+      "Support": 2
+    },
+    "latin|short|plain": {
+      "EXCLUDE:ATTACHMENT_ONLY": 2,
+      "EXCLUDE:NON_SUBSTANTIVE": 1,
+      "EXCLUDE:OFF_TOPIC": 8,
+      "EXCLUDE:UNREADABLE": 1,
+      "Neutral": 29,
+      "Oppose": 1,
+      "Support": 30
+    },
+    "non_latin|devanagari": {
+      "EXCLUDE:NON_SUBSTANTIVE": 1,
+      "EXCLUDE:OFF_TOPIC": 8,
+      "Support": 4
+    },
+    "non_latin|mixed": {
+      "Support": 1
+    },
+    "non_latin|other": {
+      "Neutral": 1
+    }
+  },
+  "annotation_folder": {
+    "labelled_file_listed_in_manifest": false,
+    "listed_files": {
+      "mygov_sprint_250_annotator_A_with_text.csv": "changed"
+    },
+    "labels_in_handed_out_sheet": {
+      "items": 44,
+      "same_in_labelled_file": 44
+    }
+  },
+  "source_check": {
+    "items_not_matching_source_text": 0,
+    "display_text_identical_to_source": 235,
+    "display_text_changed_by_redaction": 15
+  },
+  "near_duplicates": {
+    "threshold": 0.8,
+    "pairs": 0,
+    "pairs_with_different_labels": 0
+  },
+  "earlier_labels": {
+    "earlier_labels": {
+      "Neutral": 45,
+      "Support": 41,
+      "Oppose": 8,
+      "Unclear": 6
+    },
+    "shared_items": 59,
+    "same_decision": 36,
+    "kappa_decisions": 0.439,
+    "both_gave_a_stance": 42,
+    "same_stance": 36,
+    "earlier_to_current": {
+      "Neutral": {
+        "EXCLUDE:ATTACHMENT_ONLY": 1,
+        "EXCLUDE:OFF_TOPIC": 8,
+        "Neutral": 14,
+        "Support": 1
+      },
+      "Oppose": {
+        "EXCLUDE:OFF_TOPIC": 3
+      },
+      "Support": {
+        "EXCLUDE:NON_SUBSTANTIVE": 1,
+        "EXCLUDE:OFF_TOPIC": 2,
+        "Neutral": 1,
+        "Support": 22,
+        "Unclear": 3
+      },
+      "Unclear": {
+        "EXCLUDE:ATTACHMENT_ONLY": 1,
+        "EXCLUDE:OFF_TOPIC": 1,
+        "Neutral": 1
+      }
+    }
+  },
+  "eligibility": {
+    "valid_stance_labels": 178,
+    "with_privacy_flag": 2,
+    "flagged_for_review": 16,
+    "provisional_single_annotator": {
+      "items": 162,
+      "by_class": {
+        "Support": 85,
+        "Oppose": 1,
+        "Neutral": 76,
+        "Unclear": 0
+      }
+    },
+    "second_annotator_present": 0,
+    "needs_second_annotator": 178,
+    "training_eligible": 0,
+    "evaluation_eligible": 0,
+    "independently_verified_labels": 0,
+    "annotation_method": {
+      "HUMAN_INDEPENDENT": 0,
+      "AI_ASSISTED": 0,
+      "UNKNOWN": 250
+    }
+  },
+  "steward_review": {
+    "mygov_main_01_review_v3": {
+      "items": 100,
+      "approved": 100,
+      "reviewers": 1,
+      "reviewer_id_equals_annotator_id": true,
+      "approved_within_2_seconds_of_the_previous": 95,
+      "minutes_first_to_last": 1656.8
+    },
+    "mygov_sprint_191_review_v1": {
+      "items": 191,
+      "approved": 191,
+      "reviewers": 1,
+      "reviewer_id_equals_annotator_id": true,
+      "approved_within_2_seconds_of_the_previous": 190,
+      "minutes_first_to_last": 0.7
+    }
+  },
+  "inputs_sha256": {
+    "mygov_sprint_250_annotator_A_labelled.csv": "fa1afdbfd0eb172968e9aa2b5e0486dbd262d23335d4bcd61033735992e5b1d3",
+    "mygov_sprint_250_annotator_A.csv": "f45fe98b1ba8b619e274eb628b8b8b7e12eabd70c9a3317cb51ca22bdda12be1",
+    "sprint_items.csv": "5ca68a1b5f68cfcae991425b3b6d1cef1dd105936a48266f8e5f204f9e650eaa",
+    "annotator_A_main_01_prefilled.csv": "0e7ac08c17c83cbdf64b74395aa943a5773f61804c3ddb19fcf820642c2933c9"
+  }
+}
