@@ -1,11 +1,11 @@
 # Backend Database Schema
 
-Implements the 11 entities from
+Implements the entities from
 [`../architecture/DATA_MODEL.md`](../architecture/DATA_MODEL.md) as
 SQLAlchemy models (`backend/app/models/`). SQLite by default, portable to
-PostgreSQL (see `SETUP_GUIDE.md`). No migrations are wired up yet
-(Alembic is installed and available for a future phase) — tables are
-created directly via `Base.metadata.create_all()` on startup.
+PostgreSQL (see `SETUP_GUIDE.md`). On startup `init_db()` creates a new
+database and stamps it at the Alembic head, or migrates an existing one
+to the head (see `MIGRATIONS_GUIDE.md`).
 
 ## Tables
 
@@ -23,6 +23,18 @@ created directly via `Base.metadata.create_all()` on startup.
 | `summaries` | `Summary` | `method` defaults to `extractive`. `model_version_id` is required at the application layer when `method='abstractive'` (see `services/validation.py`'s comment on why this specific rule isn't a plain `CHECK` constraint). |
 | `evidence_references` | `EvidenceReference` | Links a `Summary` to its supporting comment(s). Unique on `(summary_id, comment_id)`. **A `Summary` with zero rows here is invalid** — checked by `services/validation.py::check_traceability_integrity`, not by a DB constraint (SQL can't easily express "at least one child row must exist" without a trigger). |
 | `model_versions` | `ModelVersion` | Append-only record of every ML component version referenced by the tables above — "Preserve historical processing versions." |
+| `comment_source_aliases` | `CommentSourceAlias` | Every further (dataset, record id) under which an identical text arrived, so re-imports and repeated submissions stay traceable, with that submission's own `policy_section_id`, `collection_channel` and `submitted_at` (the comment row holds the first submission's). The section breakdown counts a comment under the section of every submission. |
+| `sentiment_predictions` | `SentimentPrediction` | Positive / Neutral / Negative with score and `model_version_id`; one per comment per model version. Kept separate from stance. |
+| `import_runs` | `ImportRun` | Append-only history of every import: type, file label, counts per outcome, up to 200 row errors, `options` (mapping, encoding, delimiter, dataset name) and `requested_by`. |
+| `submitter_contacts` | `SubmitterContact` | Contact details given **with consent** on the portal, one row per submission (`uq_contact_per_submission` on `comment_id, submission_ref`). Never joined by analysis, reports or exports. |
+| `users` | `User` | Staff accounts: unique `username`, `role` (`reviewer`/`admin`), scrypt `password_hash`, `is_active`, sign-in and password-change times. |
+| `auth_sessions` | `AuthSession` | One row per sign-in: SHA-256 of the bearer token (never the token), expiry, last use, revocation time. |
+| `analysis_jobs` | `AnalysisJob` | One row per analysis run: status (`queued`, `running`, `completed`, `partial`, `failed`, `interrupted`), requester, options, per-stage status/progress/messages (JSON), result (freshness counts), error, times. |
+| `audit_events` | `AuditEvent` | Who did what, when: actor, action, consultation (nullable), short scalar details. No comment text, secrets or contact details. |
+
+`policy_documents` (the consultation) also carries the lifecycle: `status` (`draft` → `published` → `closed`),
+optional `opens_at` / `closes_at` for the feedback window, `updated_at`, and `text_export_restricted` (no comment
+text in any download or report).
 
 ## Enforced constraints (not just convention)
 

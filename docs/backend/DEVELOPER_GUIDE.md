@@ -10,6 +10,16 @@ backend/app/
   models/             # SQLAlchemy ORM models -- see docs/backend/DATABASE_SCHEMA.md
   schemas/             # Pydantic request/response schemas
   services/
+    auth.py / authz.py  # scrypt passwords, hashed session tokens, roles and the require_* dependencies
+    audit.py            # audit_events writer (short scalar details only)
+    consultations.py    # lifecycle (draft/published/closed), feedback window, current document
+    feedback.py         # citizen portal submissions (validation, consent, idempotency, rate limit)
+    dataset_import.py   # universal CSV import: parse, suggest mapping, map rows, run_import
+    bulk_import.py      # the import engine (dedup, aliases, ImportRun) used by both CSV imports
+    analysis_jobs.py    # background worker, job states/stages, freshness, restart recovery
+    review.py           # canonical aggregation for dashboard, explorer and reports
+    reporting.py        # report building, PDF/HTML/JSON/CSV rendering, csv_safe
+    section_analysis.py # explicit vs inferred (BM25) section links
     pagination.py      # Shared LIMIT/OFFSET pagination helper
     privacy.py          # PII-flagging heuristic (not a certified anonymizer)
     validation.py        # Text normalization, exclusion-code heuristic, traceability integrity check
@@ -23,6 +33,10 @@ backend/app/
 ```
 python -m pytest tests/
 ```
+
+The `client` fixture runs the API in dev access mode (no sign-in; `POLICYLENS_AUTH_MODE=dev`); the `app_client`
+fixture runs it as the application does (authentication enforced, a setup token, a real job runner on the test
+database) and is used by `tests/unit/test_app_*.py`.
 
 Backend tests (`tests/unit/test_backend_models.py`,
 `test_ml_interfaces.py`, `test_document_ingestion.py`,
@@ -45,10 +59,10 @@ writes to `data/annotations/`.
 - **Secure configuration handling**: no secret or credential is
   hardcoded anywhere in `backend/`; everything configurable comes from
   environment variables with safe defaults (`config.py`).
-- **Access control interfaces**: not implemented yet (no authentication
-  system exists in this phase) — every endpoint is currently open. This
-  is a known gap for any real deployment and is listed under Limitations
-  below, not glossed over.
+- **Authentication and access control**: staff accounts with scrypt password hashes and hashed, expiring bearer
+  tokens; every endpoint declares its minimum role (`require_reviewer` / `require_admin`, or public). A new
+  endpoint must do the same and be added to the permission matrix in `tests/unit/test_app_auth_and_access.py`.
+  See `PRIVACY_AND_ACCESS_CONTROL.md`.
 - **PII detection integration point**: `services/privacy.py::scan_for_pii`.
   **This is a regex heuristic, not a certified anonymization system** —
   its own `PiiScanResult.DISCLAIMER` states explicitly that a clean scan
@@ -62,12 +76,8 @@ writes to `data/annotations/`.
 
 ## Known limitations
 
-- **Role-based authorization is an interface, not a real auth system.**
-  `services/authz.py` is wired onto the 3 endpoints exposing raw/bulk
-  data, but `get_current_user()` defaults every request to admin — there
-  is no login or token verification yet. See
-  `docs/backend/PRIVACY_AND_ACCESS_CONTROL.md` for exactly which
-  endpoints are gated and which aren't.
+- **Authentication is for one machine.** No TLS, MFA or single sign-on; the throttle and rate limiter are kept
+  in memory. `POLICYLENS_AUTH_MODE=dev` (demo, tests) turns enforcement off and must never be used with real data.
 - **PII detection is a narrow heuristic** (email/phone/SSN-shaped
   patterns only) — see `services/privacy.py`'s own docstring. It will
   miss names, locations, and other re-identifying but unstructured
@@ -76,15 +86,15 @@ writes to `data/annotations/`.
   parser (`documents/sections.py`) — real policy documents vary too much
   in structure for a general solution; it falls back to a single
   whole-document section when it finds nothing more specific.
-- **No migrations system wired up.** Alembic is installed and available;
-  `init_db()` currently creates tables directly via
-  `Base.metadata.create_all()`. Fine for early development, not for a
-  schema that needs to evolve under real data without data loss — set up
-  Alembic before that becomes a real constraint.
-- **No ML component is implemented** — every prediction/clustering/
-  abstractive-summarization interface raises `MLComponentNotImplemented`
-  by design (see `ML_INTEGRATION_GUIDE.md`). This is not a bug to fix; it
-  correctly reflects that no model has been trained yet.
+- **Migrations run at startup.** `init_db()` migrates the database to
+  the Alembic head (with a backup copy of a SQLite file before any
+  upgrade); see `MIGRATIONS_GUIDE.md`. A model change therefore needs a
+  migration: `tests/unit/test_database_migration.py` fails if the
+  migration chain and the models disagree.
+- **Models run through `ml/pipeline/analyze_policy.py`** (pretrained sentiment, provisional stance, embeddings,
+  clustering, extractive summaries), started by the analysis job worker or from the command line. It uses the
+  `ml_interfaces/` contracts it needs (embedding provider, concern grouper, representative selector); an abstract
+  base class used directly still raises `MLComponentNotImplemented` (see `ML_INTEGRATION_GUIDE.md`).
 
 ## Relationship to other parts of this project
 

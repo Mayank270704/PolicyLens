@@ -328,56 +328,30 @@ flowchart TD
   group records — a structural integrity check, run independently of
   whatever produced the data.
 
-## 12. Backend API *(not yet implemented)*
+## 12. Backend API *(implemented)*
 
-- **Responsibilities (proposed):** expose the above as a REST API —
-  submit/query comments, trigger/query classification and clustering
-  runs, fetch policy reports.
-- **Proposed endpoints (sketch, not implemented):**
-  `POST /policies`, `POST /policies/{id}/comments`,
-  `GET /policies/{id}/report`, `GET /comments/{id}` (full traceability
-  view: stance, group, summaries it contributes evidence to).
-- **Dependencies:** component 13 (database).
-- **Error handling:** standard HTTP error semantics; no ML-specific
-  design decided yet beyond "a request for a report while processing is
-  incomplete returns a partial-result indicator, not a silent 200."
-- **Evaluation requirements:** standard API testing (not an ML metric).
-- **Do not introduce unnecessary microservices or infrastructure**
-  (project instruction): this is scoped as a single backend service, not
-  a distributed system, unless and until an actual scale requirement
-  demonstrates otherwise.
+FastAPI (`backend/app/`), one service. Routers for authentication and accounts, the public portal, consultations and
+their documents, comments, imports, analysis jobs, review/dashboard data, analytics, retrieval, stance, concern
+groups, reports and downloads. Permissions are enforced per endpoint (public / reviewer / admin). A report requested
+while analysis is incomplete says what is missing (`missing_components`, freshness) instead of returning a silent
+partial result. Analysis runs in a single background worker thread inside the API process, which calls the same
+pipeline as the command line (`ml/pipeline/analyze_policy.py`). Endpoint list:
+[`../backend/API_DOCUMENTATION.md`](../backend/API_DOCUMENTATION.md) and `/docs` on a running API.
 
-## 13. Database *(not yet implemented)*
+## 13. Database *(implemented)*
 
-- **Responsibilities (proposed):** persist every entity in
-  [`DATA_MODEL.md`](DATA_MODEL.md). A relational database (e.g.
-  PostgreSQL) is the natural fit given the entities are well-structured
-  and relational (comments, groups, memberships, summaries, reports) —
-  no document-store or graph-database requirement is evident from the
-  data model as designed.
-- **Dependencies:** none (foundational for 12).
-- **Error handling:** standard ACID guarantees; the one project-specific
-  requirement is that **no write path may overwrite `original_text` or
-  any other field this project treats as immutable** — enforced at the
-  schema level (no UPDATE grant on those columns past initial insert) as
-  well as at the application level, mirroring
-  `scripts/annotation/validate.py`'s immutability check in the current
-  annotation subsystem.
-- **Evaluation requirements:** none ML-specific.
+SQLite by default (PostgreSQL-compatible types), SQLAlchemy models in `backend/app/models/`, Alembic migrations
+applied at startup with a backup first ([`../backend/DATABASE_SCHEMA.md`](../backend/DATABASE_SCHEMA.md),
+[`../backend/MIGRATIONS_GUIDE.md`](../backend/MIGRATIONS_GUIDE.md)). `original_text` is never updated after insert;
+predictions, clustering runs, document versions, imports, analysis jobs and audit events are append-only histories.
 
-## 14. Frontend integration *(not yet implemented)*
+## 14. Frontend *(implemented)*
 
-- **Responsibilities (proposed):** present policy reports, concern
-  groups with representative comments and summaries, and a drill-down
-  traceability view (click a summary → see its evidence comments → see
-  each comment's stance and policy section).
-- **Dependencies:** component 12.
-- **Error handling:** must visibly distinguish human-annotated from
-  model-predicted stance in the UI wherever both can appear, per the
-  schema-level distinction in component 6 — never presenting a model
-  prediction as if it were a validated human label.
-- **Evaluation requirements:** usability review (not an ML metric); out
-  of scope for the ML evaluation framework.
+Two Streamlit clients of the API, neither with database access: the application (`frontend/app/`: citizen portal and
+the staff workspace for consultations, documents, imports, analysis, dashboard, feedback explorer, reports and
+settings) and the earlier read-only reviewer dashboard used by the demo (`frontend/dashboard/`). Human and model
+stance are always shown apart; model stance is labelled provisional. Drill-down: group → summary → evidence comments
+→ each comment's stance, sentiment, section and source. Workflows: [`../APPLICATION_GUIDE.md`](../APPLICATION_GUIDE.md).
 
 ## Related documents
 

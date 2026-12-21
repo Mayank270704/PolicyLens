@@ -46,15 +46,76 @@ orchestrated eventually by `ml/pipeline/`.
 - `configs/` — configuration files for pipeline stages.
 - `docs/` — architecture, dataset, and experiment documentation.
 - `backend/` — FastAPI + SQLAlchemy backend (`backend/app/`).
-- `frontend/` — Streamlit reviewer dashboard (`frontend/dashboard/`), a client of the API.
+- `frontend/` — Streamlit clients of the API: the application (`frontend/app/`: citizen portal and staff
+  workspace) and the earlier read-only reviewer dashboard (`frontend/dashboard/`, used by the demo).
 - `scripts/` — utility and automation scripts.
 
-## Running the reviewer demo
+## Running the application
 
-The reviewer dashboard is a Streamlit app that reads everything through the FastAPI API. It shows stance and sentiment
-breakdowns, concern clusters with their summaries, a word cloud, and a comment search with drill-down to each comment.
+**Install** (Python 3.13 on Windows, Linux or macOS; CPU and about 16 GB RAM are enough):
 
-**One command** (from the repository root, Python 3.13 with `requirements.txt` installed):
+```bash
+python -m pip install -r requirements.txt
+```
+
+**Start** (from the repository root):
+
+```bash
+python scripts/run_app.py
+```
+
+The launcher opens (or creates, empty) the application database `backend/policylens_app.db` and migrates it to the
+current schema (backing an older file up first), starts the API and the web interface on `127.0.0.1` only, waits until
+both answer and opens <http://127.0.0.1:8501>. **Ctrl+C** stops both; the data stays in the database. Nothing is
+seeded: a new installation has no consultation, no comment and no result.
+
+**First run.** The launcher prints a one-time **setup code**. In the browser choose *Staff sign-in*, enter the code and
+create the first administrator (or run `python scripts/manage_users.py create-admin <username>` instead). The code is
+only valid while no account exists. Administrators add further accounts under *Settings → Staff accounts*.
+
+**Who sees what.**
+
+| Role | Can |
+|---|---|
+| Citizen (no account) | Browse published consultations, read the policy document, submit feedback (optionally with contact details, only with consent), get a receipt reference. Never sees anyone else's feedback. |
+| Reviewer | Everything a citizen can, plus the dashboard, comment explorer, documents, analysis status and reports. |
+| Administrator | Everything a reviewer can, plus creating, editing, publishing and closing consultations, uploading documents, importing datasets, starting analysis runs and managing staff accounts. |
+
+Permissions are enforced by the API on every request, not only hidden in the interface.
+
+**Typical workflow.** *Consultations* → create a draft (title, description, jurisdiction, source, feedback dates) →
+*Documents* → upload the policy text (PDF with a text layer, TXT or HTML) and check the extracted sections → back in
+*Consultations*, **Publish** → citizens respond on the portal; historical or offline responses are added under
+*Data imports* (any CSV: you map its columns) → *Analysis* → **Run analysis** and watch each stage → *Dashboard*,
+*Feedback* and *Reports* → **Close** the consultation when the period ends (closing is final).
+
+**Models** are used from the local Hugging Face cache only (`HF_HOME`). Pass `--allow-model-downloads` once to fetch
+missing ones (about 1 GB in all). A step whose model is not available is skipped and shown as such; nothing is
+substituted for it, except the documented TF-IDF + SVD fallback for embeddings, which the dashboard labels.
+
+| Option | Effect |
+|---|---|
+| `--database-url URL` | Use another database (default `sqlite:///backend/policylens_app.db`). |
+| `--api-port`, `--ui-port` | Default 8000 and 8501. If a port is taken the launcher says so and exits with status 2. |
+| `--no-browser` | Do not open a browser. |
+| `--allow-model-downloads` | Let the analysis download a missing model from Hugging Face. |
+| `--access-log` | Log every API request path (off by default: search terms appear in paths). |
+
+Step-by-step workflows, the architecture and the privacy rules are in
+[`docs/APPLICATION_GUIDE.md`](docs/APPLICATION_GUIDE.md). Accounts from the command line:
+`python scripts/manage_users.py {create-admin,create-reviewer,reset-password,list}`.
+
+**Back up** the database with the application stopped or running: `python scripts/backup_db.py` makes a consistent
+copy with SQLite's online backup API (copying the file while the API writes to it can produce a corrupt copy).
+
+## The synthetic reviewer demo
+
+`scripts/run_demo.py` is a separate, self-contained demonstration: its own database, a fictional policy with 65
+synthetic comments, the analysis run from the command line, and the earlier read-only reviewer dashboard. It runs
+the API in *dev* access mode (every request is treated as an administrator, no sign-in), which is acceptable only
+because it binds to `127.0.0.1` and holds synthetic data. Use `run_app.py` for real consultations.
+
+**One command** (from the repository root):
 
 ```bash
 python scripts/run_demo.py
@@ -76,7 +137,7 @@ Useful options:
 | Option | Effect |
 |---|---|
 | `--reset` | Delete the demo database and start over. |
-| `--offline` | Never download a model; a step whose model is not cached is skipped and shown as unavailable. |
+| `--offline` | Never download a model (also sets `HF_HUB_OFFLINE=1`); a step whose model is not cached is skipped and shown as unavailable. |
 | `--skip-analysis` | Start the servers with whatever is already stored. |
 | `--csv FILE --title "..."` | Load your own comments (`original_text`, `source_dataset`, `source_record_id`, optional `language`) as a new policy. |
 | `--mygov [--mygov-root DIR]` | Load the real MyGov GODL consultation comments instead of the synthetic CSV (see below). |
@@ -149,13 +210,59 @@ streamlit run frontend/dashboard/app.py                        # set POLICYLENS_
 
 Review endpoints are documented in [`docs/backend/API_DOCUMENTATION.md`](docs/backend/API_DOCUMENTATION.md).
 
+**Demo dashboard vs application.** The demo's dashboard (`frontend/dashboard/`) is read-only. Managing
+consultations, documents, imports, analysis runs, reports and accounts is done in the application
+(`scripts/run_app.py`) or through the API (`/docs`).
+
+**Existing databases are migrated automatically.** On startup the API, the launcher and the analysis pipeline bring
+the database to the current schema with Alembic. Before upgrading a SQLite file they copy it next to itself as
+`<name>.pre-migration-<revision>-<timestamp>.db`. See
+[`docs/backend/MIGRATIONS_GUIDE.md`](docs/backend/MIGRATIONS_GUIDE.md).
+
+**Models used** (cached under `HF_HOME`; downloaded once with `--allow-download`, or by the demo without `--offline`):
+`cardiffnlp/twitter-roberta-base-sentiment-latest` (sentiment), `sentence-transformers/all-MiniLM-L6-v2` and
+`sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` (embeddings),
+`MoritzLaurer/mDeBERTa-v3-base-xnli-multilingual-nli-2mil7` (zero-shot stance), and the local, git-ignored
+`models/stance/tfidf_logreg_v1` (provisional TF-IDF stance). A missing model is reported as `SKIPPED` and nothing is
+stored for it; missing embedding weights fall back to TF-IDF + SVD vectors, and the clustering run records that.
+
+### Troubleshooting
+
+| Symptom | Fix |
+|---|---|
+| `port 8000 is already in use` | Another API is running; stop it or pass `--api-port` / `--ui-port`. |
+| `sentiment: SKIPPED ... not in the local cache` | Run once without `--offline` (or `analyze_policy --allow-download`), or set `HF_HOME` to the folder that holds the cache. |
+| `stance: SKIPPED -- No stance model at ...` | `models/stance/tfidf_logreg_v1` is git-ignored and absent on a fresh clone; use `--stance-model zeroshot` or train it (`docs/ML_TRAINING_GUIDE.md`). |
+| Bulk import returns 422 "CSV header is missing required column(s)" | The file needs the columns `original_text`, `source_dataset`, `source_record_id` (UTF-8 or Latin-1). |
+| `--mygov`: `mygov_comments_clean.csv not found` | Pass `--mygov-root` or set `POLICYLENS_INDIAN_SOURCE_ROOT` to the Indian source root. |
+| Dashboard says the API is not reachable | Start the API first, or set `POLICYLENS_API_URL`. |
+| `run_app.py`: no setup code printed, nobody can sign in | An account already exists in that database. Reset a password with `python scripts/manage_users.py reset-password <username>` (add `--database-url` for another database). |
+| Analysis stage shows *skipped: model not in the local cache* | Restart once with `--allow-model-downloads`, or set `HF_HOME` to the folder that holds the cache. |
+| PDF upload fails with "probably a scanned/image-only PDF" | The PDF has no text layer. OCR is not implemented: upload a text PDF, or the text as TXT. |
+| CSV import rejects rows | The import result lists each rejected row by its line number in the file, with the reason. Fix those lines and import the same file again; rows already imported are skipped, never duplicated. |
+| `API 401` / "Your session has ended" | Sessions last 12 hours and end on restart of the browser tab; sign in again. |
+
+### Tests and verification
+
+```bash
+python -m pytest -q                                                       # unit + integration (no servers, stub models)
+python scripts/verification/app_acceptance.py <empty folder>              # the full product scenario through the UI, real models
+python scripts/verification/app_browser_check.py <empty folder> <app.db>  # the same pages in headless Chrome, with screenshots
+```
+
+The verification scripts exit with status 1 on any failed check; see
+[`scripts/verification/README.md`](scripts/verification/README.md) and
+[`reports/COMPLETE_APPLICATION_VERIFICATION.md`](reports/COMPLETE_APPLICATION_VERIFICATION.md).
+
 ## Current development stage
 
-The project is in its **initialization phase**: directory structure, git
-configuration, and documentation scaffolding only. No ML models, datasets, or
-frontend/backend application code have been implemented yet. See
-[`PROJECT_STATUS.md`](PROJECT_STATUS.md) for the current status of each
-workstream.
+A working consultation application: staff sign-in with roles, consultation lifecycle, document versions, a citizen
+portal, universal CSV import, background analysis jobs with live progress, dashboard, comment explorer and
+downloadable reports (PDF, HTML, JSON, CSV), on an API with migrations and audit logging. Stance is provisional: model
+accuracy work (human-adjudicated labels, MuRIL fine-tuning) is the next phase. Verification evidence:
+[`reports/COMPLETE_APPLICATION_VERIFICATION.md`](reports/COMPLETE_APPLICATION_VERIFICATION.md) (application) and
+[`reports/END_TO_END_VERIFICATION_REPORT.md`](reports/END_TO_END_VERIFICATION_REPORT.md) (pipeline and demo). Status of
+each workstream: [`PROJECT_STATUS.md`](PROJECT_STATUS.md).
 
 ## Development constraints
 

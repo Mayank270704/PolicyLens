@@ -75,3 +75,10 @@ data/annotations/**
 docs/dataset/data_inventory.csv
 docs/dataset/protected_artifacts_baseline.json
 docs/dataset/STANCE_ANNOTATION_EXAMPLES.csv
+
+# SQLite sidecar files can hold row data from local databases
+*.db-wal
+*.db-shm
+*.db-journal
+*.sqlite-wal
+*.sqlite-shm

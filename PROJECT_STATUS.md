@@ -1,16 +1,27 @@
 # Project Status
 
-| Workstream              | Status      |
-|--------------------------|-------------|
-| Project initialization   | In progress |
-| Dataset audit            | Pending     |
-| Research review          | Pending     |
-| ML methodology           | Pending     |
-| Stance classification    | Methodology finalized; annotation tooling, ML dataset-prep architecture, and experiment plan complete; human annotation not yet started (0/250); no model trained |
-| Semantic grouping        | Experiment plan complete (clustering architecture designed, independent of stance); no clustering run yet |
-| Summarization            | Pending     |
-| ML integration           | Backend foundation + abstract ML interfaces implemented; no model wired in yet |
-| Website                  | Deferred (backend API foundation now implemented; frontend itself still not started) |
+Last verified end to end: 2026-12-20 — the application
+([`reports/COMPLETE_APPLICATION_VERIFICATION.md`](reports/COMPLETE_APPLICATION_VERIFICATION.md)); the pipeline and
+demo on 2026-12-19, re-checked 2026-12-20
+([`reports/END_TO_END_VERIFICATION_REPORT.md`](reports/END_TO_END_VERIFICATION_REPORT.md)).
+
+| Workstream | Status (2026-12-20) |
+|---|---|
+| Application launcher (`scripts/run_app.py`) | VERIFIED WORKING: empty database on first run, one-time setup code, migrations with backup, both servers on 127.0.0.1, busy-port message, Ctrl+C / Ctrl+Break shutdown stops both servers, restart keeps every record |
+| Staff authentication and roles | VERIFIED WORKING: scrypt hashes, hashed session tokens with expiry and revocation, sign-in throttle, admin/reviewer/public enforced on every endpoint (permission matrix tested); no MFA/TLS (localhost only) |
+| Consultations (lifecycle, documents, versions) | VERIFIED WORKING: draft → published → closed, feedback window, search; PDF (text layer) / TXT / HTML with sections and version history; scanned PDFs reported as unsupported (no OCR) |
+| Citizen portal | VERIFIED WORKING: browse, read sections, submit with validation, consent-gated contact details stored apart, idempotent retries, receipt, closed/draft consultations refused |
+| Universal CSV import | VERIFIED WORKING: preview, encoding/separator detection, column mapping with suggestions, per-line rejected rows, idempotent re-import, history |
+| Analysis jobs | VERIFIED WORKING with the real cached models: background worker, live stage progress in the UI, one active job per consultation, incremental re-runs, partial/failed/interrupted states, restart recovery |
+| Dashboard, explorer, reports | VERIFIED WORKING: one aggregation for all views (human precedence, latest clustering run, stated denominators); PDF/HTML/JSON/CSV downloads with masked text only, formula-safe CSV, export-restricted consultations |
+| Backend API + database | VERIFIED WORKING: Alembic head `f3b9d1c4a2e6`; legacy databases migrate with a backup; audit trail; online backup script |
+| Sentiment (pretrained Cardiff RoBERTa) | VERIFIED WORKING, offline from the local cache; English-tweet domain |
+| Stance | WORKING WITH LIMITATIONS: provisional TF-IDF (default) and zero-shot mDeBERTa (`--mygov` default) run and are labelled provisional; not validated against adjudicated human labels |
+| Concern grouping + extractive summaries + evidence | VERIFIED WORKING (HDBSCAN with K-Means fallback); on small synthetic sets the groups are coarse (one large group is common); the off-topic check needs an uploaded document and is uncalibrated |
+| Demo (`scripts/run_demo.py`, read-only dashboard) | VERIFIED WORKING, in dev access mode (synthetic data, localhost) |
+| `--mygov` real-data load | Source restored at `M:\dataset\indian` (2026-12-20; hashes match); the load itself has not been re-run since |
+| Human annotation, adjudication, MuRIL fine-tuning | BLOCKED on human work: annotator A finished 250 MyGov items (Support 90, Oppose 1, Neutral 83, Unclear 4, excluded 72); no second annotator, AI assistance unrecorded, steward review in doubt. See [`reports/STANCE_TRAINING_READINESS_V2.md`](reports/STANCE_TRAINING_READINESS_V2.md) |
+| External stance datasets | Audited and prepared outside Git; see [`reports/DATASET_TRAINING_READINESS.md`](reports/DATASET_TRAINING_READINESS.md) |
 
 ## Notes
 
